@@ -1,0 +1,49 @@
+{
+  "description": "Shared test vectors for the highlight scoring engine. Both packages/shared-types (TS) and apps/worker (Python) must produce these results. Scores are compared with a tolerance of 1e-9.",
+  "weights": {
+    "replay_intensity": 0.3,
+    "visual_excitement": 0.25,
+    "audio_excitement": 0.2,
+    "audience_retention": 0.15,
+    "dialogue_context": 0.1
+  },
+  "cases": [
+    {
+      "name": "all signals available",
+      "inputs": {
+        "replay_intensity": 0.9,
+        "visual_excitement": 0.8,
+        "audio_excitement": 0.7,
+        "audience_retention": 0.6,
+        "dialogue_context": 0.5
+      },
+      "expected": { "finalScore": 0.75, "coverage": 1.0 }
+    },
+    {
+      "name": "replay and retention missing (other creator's video) are renormalised, not zeroed",
+      "inputs": {
+        "replay_intensity": null,
+        "visual_excitement": 0.8,
+        "audio_excitement": 0.6,
+        "audience_retention": null,
+        "dialogue_context": 0.4
+      },
+      "expected": { "finalScore": 0.6545454545454545, "coverage": 0.55 }
+    },
+    {
+      "name": "only one signal available",
+      "inputs": { "audio_excitement": 0.42 },
+      "expected": { "finalScore": 0.42, "coverage": 0.2 }
+    },
+    {
+      "name": "no signals available yields null, not zero",
+      "inputs": {},
+      "expected": { "finalScore": null, "coverage": 0.0 }
+    },
+    {
+      "name": "a genuine zero score is kept and counted",
+      "inputs": { "visual_excitement": 0.0, "audio_excitement": 1.0 },
+      "expected": { "finalScore": 0.4444444444444444, "coverage": 0.45 }
+    }
+  ]
+}

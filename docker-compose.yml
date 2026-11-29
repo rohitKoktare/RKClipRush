@@ -1,0 +1,57 @@
+# Local infrastructure for ClipRush AI.
+#
+#   docker compose up -d redis                   # just Redis (run the worker from a venv)
+#   docker compose up -d --build                 # Redis + worker API + job runner
+#
+# Supabase runs separately via the Supabase CLI (`supabase start`) or a hosted project.
+# Values come from the repo-root .env (copy .env.example).
+
+name: cliprush
+
+services:
+  redis:
+    image: redis:7.4-alpine
+    # Append-only persistence so queued jobs survive a restart.
+    command: ["redis-server", "--appendonly", "yes", "--maxmemory-policy", "noeviction"]
+    ports:
+      # Bound to localhost only: Redis has no auth configured for local dev.
+      - "127.0.0.1:6379:6379"
+    volumes:
+      - redis-data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    restart: unless-stopped
+
+  worker-api:
+    build: ./apps/worker
+    env_file: .env
+    environment:
+      REDIS_URL: redis://redis:6379/0
+    ports:
+      - "127.0.0.1:8000:8000"
+    depends_on:
+      redis:
+        condition: service_healthy
+    restart: unless-stopped
+
+  worker-runner:
+    build: ./apps/worker
+    command: ["python", "-m", "app.runner"]
+    env_file: .env
+    environment:
+      REDIS_URL: redis://redis:6379/0
+    volumes:
+      - worker-tmp:/tmp/cliprush
+    depends_on:
+      redis:
+        condition: service_healthy
+    # Graceful shutdown: let the current job finish (raise for long renders).
+    stop_grace_period: 60s
+    restart: unless-stopped
+
+volumes:
+  redis-data:
+  worker-tmp:

@@ -1,0 +1,15 @@
+# Architecture decision records
+
+| ADR | Decision |
+|---|---|
+| [0001](0001-monorepo-npm-workspaces.md) | Monorepo with npm workspaces |
+| [0002](0002-redis-reliable-queue.md) | Small reliable Redis queue instead of RQ/Celery/BullMQ |
+| [0003](0003-web-dispatches-via-worker-api.md) | The web app dispatches jobs through the worker API, not Redis |
+| [0004](0004-organization-ownership-rls.md) | Organization-scoped ownership enforced by RLS and composite FKs |
+| [0005](0005-youtube-compliance.md) | No YouTube media download; unavailable signals stay unavailable |
+| [0006](0006-scoring-renormalised-weights.md) | Scoring with re-normalised weights; Python is the source of truth |
+| [0007](0007-mock-data-separation.md) | Mock data only through the data access layer |
+| [0008](0008-oauth-tokens-worker-only.md) | Google OAuth tokens are handled only by the worker |
+| [0009](0009-public-discovery-from-comments.md) | Public Video Discovery from comment timestamps |
+
+New ADR: copy the format, use the next number, and never rewrite an accepted ADR. Supersede it with a new one instead.

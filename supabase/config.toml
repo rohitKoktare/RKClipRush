@@ -1,0 +1,47 @@
+# Supabase CLI configuration for local development (`supabase start`).
+# Only settings that differ from the CLI defaults are listed.
+# Docs: https://supabase.com/docs/guides/local-development/cli/config
+
+project_id = "cliprush-ai"
+
+[api]
+enabled = true
+port = 54321
+schemas = ["public", "graphql_public"]
+extra_search_path = ["public", "extensions"]
+max_rows = 1000
+
+[db]
+port = 54322
+major_version = 17
+
+[db.seed]
+enabled = true
+sql_paths = ["./seed.sql"]
+
+[studio]
+enabled = true
+port = 54323
+
+[local_smtp]
+# Captures auth emails (magic links) locally.
+enabled = true
+port = 54324
+
+[storage]
+enabled = true
+# Local limit; hosted Free plan caps single uploads at 50 MB regardless.
+file_size_limit = "50GiB"
+
+[auth]
+enabled = true
+site_url = "http://localhost:3000"
+additional_redirect_urls = ["http://localhost:3000/auth/callback"]
+jwt_expiry = 3600
+enable_refresh_token_rotation = true
+enable_signup = true
+
+[auth.email]
+enable_signup = true
+double_confirm_changes = true
+enable_confirmations = false

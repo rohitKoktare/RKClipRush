@@ -1,0 +1,179 @@
+# Architecture
+
+## Overview
+
+```
+                ┌──────────────────────────── Vercel ────────────────────────────┐
+ Browser ──────►│ Next.js 16 (apps/web)                                           │
+   │            │  • proxy.ts: Supabase session refresh, auth redirect            │
+   │            │  • Server Components / Server Actions / Route Handlers          │
+   │            │  • Data access layer (lib/data): RLS-scoped Supabase queries    │
+   │            └───────┬───────────────────────────────┬─────────────────────────┘
+   │ publishable key    │ user JWT (RLS)                │ HTTPS + Bearer WORKER_API_SECRET
+   ▼                    ▼                               ▼
+┌──────────────── Supabase ───────────────┐   ┌──────── Worker host (Docker) ────────┐
+│ Auth (magic link, later Google OAuth)   │   │ worker-api   FastAPI  /health /ready │
+│ Postgres + RLS (source of truth)        │◄──│              POST /jobs, GET /jobs/id│
+│ Storage: source-videos, clip-renders,   │   │ worker-runner  python -m app.runner  │
+│          exports (private buckets)      │◄──│   FFmpeg, analysis, scoring          │
+└─────────────────────────────────────────┘   │ redis        queue (AOF on)          │
+     ▲  service-role key (worker only)        └──────────────────────────────────────┘
+     └────────────────────────────────────────────────┘
+```
+
+There are three deployables: the web app (Vercel), Supabase (hosted), and one worker image run as two processes next to Redis. There are no microservices beyond that.
+
+## Components
+
+### apps/web (Next.js 16, App Router)
+
+- **Cache Components** is enabled, so request-time reads (cookies, `params`, `usePathname`) must sit inside `<Suspense>`. Static parts of each page prerender into the shell; session-dependent data streams in. The build enforces this.
+- `src/proxy.ts` (Next 16's replacement for `middleware.ts`) refreshes the Supabase session on every request and redirects signed-out users to `/login`. In demo mode it does nothing.
+- `src/lib/env.ts`: Zod-validated environment. Each integration is optional and its getter returns `null` when unconfigured.
+- `src/lib/supabase/`: browser, server and proxy clients from `@supabase/ssr`. The web app only ever uses the **publishable key**; every query runs as the signed-in user under RLS.
+- `src/lib/data/`: the data access layer. With Supabase configured it queries real tables; without it, it returns mock data tagged `source: "mock"`, and pages show the sample-data banner. The two are never mixed.
+- `src/lib/mock/`: the only place sample data lives.
+- UI: Tailwind CSS 4, shadcn/ui (Radix, "nova" preset), a dark-only theme with violet primary tokens in `globals.css`.
+
+### apps/worker (Python 3.12)
+
+One image runs two processes:
+
+| Process | Command | Role |
+|---|---|---|
+| `worker-api` | `uvicorn app.api.main:app_factory --factory` | Health/readiness checks; accepts jobs from the web app |
+| `worker-runner` | `python -m app.runner` | Claims jobs from Redis, runs handlers, reports progress |
+
+| Module | Responsibility |
+|---|---|
+| `app/queue/redis_queue.py` | Reliable queue (see [Job lifecycle](#job-lifecycle)) |
+| `app/runner.py` | Claim → run handler in a temp dir → complete/fail; heartbeats; graceful SIGTERM |
+| `app/jobs/` | Handler registry (only `diagnostic` so far), job context, error types |
+| `app/status/supabase_sink.py` | Mirrors job state into `processing_jobs` through PostgREST with the service-role key |
+| `app/scoring/engine.py` | Highlight scoring, the source of truth |
+| `app/replay/retention.py` | Analytics report parsing, ratio → timestamp conversion, spike detection |
+| `app/media/ffmpeg.py` | FFmpeg/FFprobe detection (processing arrives in Module E) |
+
+### packages
+
+- `@cliprush/shared-types`: enums (kept in sync with Python and Postgres by `apps/worker/tests/test_contract_sync.py`), domain types, the TypeScript scoring port, and `fixtures/scoring-vectors.json`, which both scoring implementations must satisfy.
+- `@cliprush/api-contracts`: Zod schemas for forms and the web ⇄ worker contract; mirrored by Pydantic models in `apps/worker/app/api/schemas.py`.
+
+Both packages ship TypeScript source and are compiled by Next (`transpilePackages`), so there is no build step.
+
+## Processing pipeline
+
+```
+Project created ─► metadata_fetch ─► (user uploads authorised source) ─► media_extract
+      ─► retention_fetch (own channel only) ─► ai_analysis ─► highlight_scoring
+      ─► user review ─► clip_render ─► caption_generate ─► export_bundle
+```
+
+Each arrow is a `processing_jobs` row plus a queued Redis job. Implemented handlers: `diagnostic`, `metadata_fetch`, `retention_fetch`. The API returns **501** for job types without a handler instead of queueing work nothing can run.
+
+## Public Video Discovery
+
+A second, independent discovery path that works on **any public video**, using only official public data. It never touches the video or audio.
+
+```
+Data API videos.list  → description → chapters (0:00 start, ≥ 3, each ≥ 10 s)
+Data API commentThreads.list (relevance order, capped pages) → timestamps in comment text
+        → cluster within a 30 s window → score → highlight_candidates (detector = comment_timestamps)
+```
+
+Score = weighted, re-normalised blend of: mentions (35%, at most 3 per commenter so spam cannot win), engagement (20%), distinct commenters (25%), chapter context (10%), excited wording (10%). Missing signals (a video with no chapters) are excluded, not scored as zero. Weights are configurable hypotheses stored with each candidate.
+
+The score measures **audience interest, not proof of what happens on screen**. Categories are guessed from comment wording, labelled unverified, and no confidence value is stored. Only short comment snippets and counts are kept (no usernames). A candidate needs at least two different commenters. This path is separate from the retention path (own channel) and the two can be combined later.
+
+## YouTube channel connection
+
+```
+Browser ─► /api/youtube/connect  (web)  set httpOnly cookie {state, PKCE verifier}; 302 to Google consent
+Google  ─► /api/youtube/callback (web)  check state; resolve user + org under RLS
+web     ─► POST /youtube/connections (worker, Bearer)   {code, verifier, redirectUri, org, user}
+worker  ─► Google: exchange code (client secret + PKCE), check scopes, userinfo (sub), channels.list?mine
+worker  ─► Supabase: upsert youtube_connections; AES-256-GCM(refresh token, AAD = connection id) → secrets table
+```
+
+The web app never sees a Google token, the client secret or the encryption key. Disconnecting revokes the grant at Google and deletes the ciphertext. `retention_fetch` decrypts the refresh token only in memory, for one access-token refresh per job.
+
+## Job lifecycle
+
+1. The web server inserts a `processing_jobs` row as the user (RLS allows `insert` only, with `status` defaulting to `queued`). `(organization_id, idempotency_key)` is unique.
+2. The web server calls `POST {WORKER_API_URL}/jobs` with the same `jobId` and the `Authorization: Bearer <WORKER_API_SECRET>` header (`lib/jobs/start-job.ts`). If that call fails, the row stays `queued`. The runner's **reconciler** re-enqueues `queued` rows older than `WORKER_RECONCILE_INTERVAL_SECONDS`, so Postgres acts as an outbox and no request is lost.
+3. The worker API stores the job hash in Redis and pushes the id onto `ready`. A repeated idempotency key returns `duplicate: true` and enqueues nothing.
+4. The runner claims the job with `BLMOVE ready → processing`, sets a lease key (TTL `WORKER_LEASE_SECONDS`) and increments `attempts`.
+5. The handler runs in a private temp dir, which is always deleted. A heartbeat thread keeps the lease alive, and progress goes to Redis and Supabase.
+6. Outcome:
+   - success → `succeeded`, progress 100, result stored.
+   - `RetryableJobError` or an unexpected exception → if attempts remain, back to `queued` with exponential backoff (`base × 2^(n-1)`, capped) via the `delayed` ZSET; otherwise `failed` and the job moves to the dead-letter list.
+   - `PermanentJobError` → `failed` immediately.
+7. If a worker crashes, its lease expires and `recover_stale()` (run on every loop) re-queues the job. Delivery is therefore **at-least-once**, and **handlers must be idempotent**.
+8. On start-up the runner deletes job temp dirs older than `WORKER_TEMP_MAX_AGE_HOURS`.
+
+Postgres is the durable record users see. Redis holds operational state; job hashes expire after 7 days, and Redis runs with AOF persistence so queued jobs survive a restart.
+
+## Highlight scoring
+
+```
+final = Σ score_s × w_s / Σ w_s      over signals s whose score is available
+coverage = Σ w_s (available) / Σ w_s (all)
+```
+
+Missing signals are excluded rather than counted as zero, so a video without replay data is not penalised. No available signals gives `final = null`. Per-signal scores (`highlight_scores`), the final score, coverage, the weights snapshot and the scoring version are stored separately on the candidate, so scores stay explainable after the weights change.
+
+## Replay Intelligence
+
+- **Own channel:** YouTube Analytics API v2 `reports.query` with dimension `elapsedVideoTimeRatio` and metrics `audienceWatchRatio` and `relativeRetentionPerformance`. Each point spans from the previous ratio to its own ratio × duration. Spikes are found by detrending with a rolling median, scoring residuals with a robust z-score (median/MAD with a noise floor), and ignoring the intro drop-off. These parameters are starting heuristics to tune on real data.
+- **Other creators:** the official APIs expose no replay or retention timestamps. The signal is stored as `unavailable` with a reason, and scoring re-normalises around it.
+
+## Security
+
+| Concern | Control |
+|---|---|
+| Tenant isolation | `organization_id` on every row, RLS on every table, `is_org_member()` helper (SECURITY DEFINER, pinned `search_path`) |
+| Cross-tenant references | Composite FKs `(parent_id, organization_id)` |
+| Users forging pipeline state | Column-level GRANTs: users cannot set job status, scores, render outputs or clip status |
+| OAuth tokens | `youtube_connection_secrets` has RLS with no policies (service role only); refresh tokens are handled only by the worker, AES-256-GCM encrypted with `TOKEN_ENCRYPTION_KEY` and bound to their row; PKCE + a constant-time state check protect the redirect; scopes are read-only and verified after the exchange |
+| Service-role key | Only in the worker environment; the web app never uses it |
+| Worker API | Bearer secret (≥ 32 chars, constant-time compare); bound to localhost in Compose |
+| Redis | Not exposed publicly (bound to 127.0.0.1 locally); no direct access from Vercel |
+| Storage | Private buckets; paths must start with the caller's organization id; signed URLs for download |
+| Open redirects | `safeRedirectPath()` on login/callback `next` parameters |
+| Command injection | FFmpeg is invoked with argument lists only, never a shell |
+| YouTube compliance | No media download from YouTube; uploads require a rights attestation (`rights_basis`, `rights_attested_by`) |
+
+## Risks
+
+| # | Risk | Impact | Mitigation |
+|---|---|---|---|
+| 1 | **Supabase Free caps uploads at 50 MB per file**; stream recordings are several GB | Uploads impossible on Free | Supabase Pro (configurable limit, resumable TUS uploads) **or** an S3-compatible storage adapter (Cloudflare R2: 10 GB free, no egress fees). Decide in Milestone 2. |
+| 2 | CPU cost of processing multi-hour video on a cheap VPS | Slow jobs, budget overrun | Analyse audio first (cheap), sample frames sparsely and densely only around audio/retention peaks, cap source length |
+| 3 | Vision API cost per stream hour | Budget overrun | Pluggable provider, frame budget per job, run vision only on pre-filtered windows, show cost estimate before running |
+| 4 | Google OAuth verification for YouTube scopes | Limited to 100 test users until verified | Start verification early; request read-only scopes only |
+| 5 | Most Replayed data is not in official APIs | Replay signal missing for other creators' videos | Treat as unavailable (designed in); never scrape |
+| 6 | At-least-once job delivery | Duplicate side effects | Idempotent handlers (upserts, deterministic output paths), idempotency keys |
+| 7 | Worker status writes to Supabase can fail (logged, not retried) | UI shows stale job state | Queued rows are already reconciled (DB → Redis); the reverse status repair (Redis → DB) is still to do |
+| 12 | Google OAuth app in *Testing* mode | Refresh tokens expire after 7 days; at most 100 test users | Submit for verification before public launch; expired grants are marked as needing a reconnect |
+| 8 | Transcription on CPU is slow | Long processing times | faster-whisper (int8) with a small model, or a paid API behind the provider interface with explicit cost |
+| 9 | Vercel Hobby plan is non-commercial | Must upgrade before charging users | Vercel Pro (about US$20/month) at SaaS launch |
+| 10 | Next.js 16 Cache Components is new | Build-time surprises | The build fails loudly on mistakes; keep request reads inside Suspense |
+| 11 | Clip-processing durations exceed serverless limits | — | Already avoided: the web app never processes video |
+
+## Cost estimate (indicative; verify current pricing)
+
+| Item | Launch choice | Approx. monthly |
+|---|---|---|
+| Web hosting | Vercel Hobby (personal use) → Pro for SaaS | ₹0 → ~₹1,700 |
+| Database/Auth/Storage | Supabase Free (pauses after 7 days of inactivity) → Pro | ₹0 → ~₹2,100 |
+| Worker + Redis | Small VPS (2 vCPU / 4 GB) running Docker Compose | ~₹400–₹1,200 |
+| Object storage for large sources | Cloudflare R2 (10 GB free) | ₹0 to start |
+| YouTube Data/Analytics APIs | Free quota (Data API: 10,000 units/day) | ₹0 |
+| FFmpeg, Redis, Whisper (open-source) | Self-hosted | ₹0 |
+| Vision API | Not chosen yet; usage-based | Budget explicitly before enabling |
+
+A personal-use setup fits about ₹400–₹1,200 per month. A commercial SaaS on Vercel Pro and Supabase Pro exceeds ₹3,000 per month before vision API costs.
+
+## Decisions
+
+See [docs/decisions](decisions/) for the reasoning behind the main choices.

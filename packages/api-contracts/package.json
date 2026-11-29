@@ -1,0 +1,22 @@
+{
+  "name": "@cliprush/api-contracts",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Zod request/response schemas shared by the web app's route handlers and clients.",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@cliprush/shared-types": "*",
+    "zod": "^4.1.0"
+  },
+  "devDependencies": {
+    "typescript": "^5",
+    "vitest": "^3.2.0"
+  }
+}
