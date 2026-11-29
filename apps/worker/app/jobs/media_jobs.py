@@ -263,6 +263,7 @@ def _prepare_audio(
         music=audio.music if music_path else None,
         voice_volume=audio.voiceover.volume if voice_plan is not None else None,
         duck_intervals=voice_plan.intervals if voice_plan is not None and audio.voiceover.duck else (),
+        normalize=audio.normalize,
     )
     inputs: list[list[str]] = []
     if mix.music_input is not None and music_path is not None and audio.music is not None:
@@ -305,7 +306,7 @@ def clip_render(ctx: JobContext) -> dict[str, Any]:
         captions_generated = len(rows)
     crop = clip.get("crop") or {}
     mode = crop.get("mode", "fill")
-    if mode not in ("fill", "fit"):
+    if mode not in ("fill", "balanced", "fit"):
         raise PermanentJobError("Unknown framing mode.", code="bad_crop")
 
     repo.update_clip(clip_id, {"status": "rendering", "error_message": None})
@@ -338,6 +339,8 @@ def clip_render(ctx: JobContext) -> dict[str, Any]:
             video_filter=video_filter,
             audio_filter=audio_filter,
             extra_inputs=extra_inputs,
+            preset=ctx.deps.settings.render_preset,
+            crf=ctx.deps.settings.render_crf,
             cwd=ctx.work_dir,
             on_progress=lambda f: ctx.progress(10 + int(f * 78), "Rendering 1080x1920"),
         )

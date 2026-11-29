@@ -22,6 +22,7 @@ from app.captions.ass import Segment
 DUCK_LEVEL = 0.25  # other audio drops to 25% while the voice speaks
 DUCK_RAMP = 0.15  # seconds to fade down / back up
 FADE_OUT_SECONDS = 1.5
+TARGET_LUFS = -14  # YouTube normalises playback to about -14 LUFS
 MAX_SPEEDUP = 1.35  # a line may be read up to 35% faster to fit before the next caption
 LINE_GAP = 0.05  # silence kept between consecutive voice lines
 
@@ -50,6 +51,8 @@ class VoiceoverSettings(_Model):
 
 class AudioSettings(_Model):
     original_volume: float = Field(default=1.0, alias="originalVolume", ge=0, le=2)
+    # Even out loudness to the level YouTube plays at (-14 LUFS), so quiet footage is not quiet.
+    normalize: bool = True
     music: MusicSettings | None = None
     voiceover: VoiceoverSettings = VoiceoverSettings()
 
@@ -70,7 +73,13 @@ def read_audio_settings(raw: Any) -> AudioSettings:
         voiceover = VoiceoverSettings.model_validate(data.get("voiceover") or {})
     except ValidationError:
         voiceover = VoiceoverSettings()
-    return AudioSettings(originalVolume=volume, music=music, voiceover=voiceover)
+    normalize = data.get("normalize")
+    return AudioSettings(
+        originalVolume=volume,
+        normalize=normalize if isinstance(normalize, bool) else True,
+        music=music,
+        voiceover=voiceover,
+    )
 
 
 # -- voiceover timing --------------------------------------------------------------
@@ -189,6 +198,7 @@ def build_audio_mix(
     music: MusicSettings | None,
     voice_volume: float | None,
     duck_intervals: Sequence[tuple[float, float]] = (),
+    normalize: bool = False,
 ) -> MixPlan:
     """Filtergraph for source audio (input 0), music and voiceover (the next inputs)."""
     fmt = "aformat=sample_fmts=fltp:sample_rates=48000:channel_layouts=stereo"
@@ -219,8 +229,11 @@ def build_audio_mix(
 
     if not labels:
         return MixPlan(filter=None, music_input=None, voice_input=None)
-    # A limiter (with auto-gain off) catches peaks when loud game audio, music and voice overlap.
+    # Optional loudness normalisation to YouTube's playback level, then a limiter (auto-gain off)
+    # that catches peaks when loud game audio, music and voice overlap.
     limiter = "alimiter=limit=0.95:level=0"
+    if normalize:
+        limiter = f"loudnorm=I={TARGET_LUFS}:TP=-1.5:LRA=11,aresample=48000,{limiter}"
     if len(labels) == 1:
         mix = f"{labels[0]}{limiter}[aout]"
     else:

@@ -47,6 +47,8 @@ export type VoiceoverSettings = z.infer<typeof voiceoverSettingsSchema>;
 export const audioSettingsSchema = z.object({
   /** Game/stream audio from the source video. 0 mutes it, 1 is unchanged. */
   originalVolume: volume,
+  /** Even out loudness to YouTube's playback level (-14 LUFS). */
+  normalize: z.boolean(),
   music: musicSettingsSchema.nullable(),
   voiceover: voiceoverSettingsSchema,
 });
@@ -60,7 +62,7 @@ export const DEFAULT_VOICEOVER: VoiceoverSettings = {
   duck: true,
 };
 
-export const DEFAULT_AUDIO: AudioSettings = { originalVolume: 1, music: null, voiceover: DEFAULT_VOICEOVER };
+export const DEFAULT_AUDIO: AudioSettings = { originalVolume: 1, normalize: true, music: null, voiceover: DEFAULT_VOICEOVER };
 
 /** Reads stored clips.audio leniently: anything missing or invalid falls back to the default. */
 export function readAudioSettings(raw: unknown): AudioSettings {
@@ -70,6 +72,7 @@ export function readAudioSettings(raw: unknown): AudioSettings {
   const voiceover = voiceoverSettingsSchema.safeParse({ ...DEFAULT_VOICEOVER, ...(r.voiceover as object | undefined) });
   return {
     originalVolume: original.success ? original.data : DEFAULT_AUDIO.originalVolume,
+    normalize: typeof r.normalize === "boolean" ? r.normalize : DEFAULT_AUDIO.normalize,
     music: music.success ? music.data : null,
     voiceover: voiceover.success ? voiceover.data : DEFAULT_VOICEOVER,
   };

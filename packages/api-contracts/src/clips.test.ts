@@ -32,6 +32,7 @@ const clip = {
   crop: { mode: "fill", centerX: 0.5 },
   audio: {
     originalVolume: 1,
+    normalize: true,
     music: null,
     voiceover: { enabled: false, voice: "en_US-joe-medium", speed: 1, volume: 1, duck: true },
   },

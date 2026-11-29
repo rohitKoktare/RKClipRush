@@ -10,7 +10,7 @@ import { audioSettingsSchema } from "./audio";
 
 export const CAPTION_POSITIONS = ["top", "middle", "bottom"] as const;
 export const CAPTION_ANIMATIONS = ["none", "pop", "karaoke"] as const;
-export const CROP_MODES = ["fill", "fit"] as const;
+export const CROP_MODES = ["fill", "balanced", "fit"] as const;
 
 const hexColor = z.string().regex(/^#[0-9A-Fa-f]{6}$/, "Use a #RRGGBB colour");
 

@@ -280,7 +280,7 @@ def test_caption_generate_stores_word_timed_segments(source_mp4: Path, tmp_path:
 
 
 @needs_ffmpeg
-@pytest.mark.parametrize("mode", ["fill", "fit"])
+@pytest.mark.parametrize("mode", ["fill", "balanced", "fit"])
 def test_clip_render_makes_a_1080x1920_h264_short(mode: str, source_mp4: Path, tmp_path: Path) -> None:
     repo = make_repo(crop={"mode": mode, "centerX": 0.3})
     repo.sources[SRC].update(status="ready", duration_seconds=6.0, width=1280, height=720, fps=30.0)
@@ -535,3 +535,26 @@ def test_probe_reads_files_whose_tags_are_not_cp1252(tmp_path: Path) -> None:
     )
     info = media.probe(FFPROBE, str(path))
     assert info.has_video and (info.width, info.height) == (320, 240)
+
+
+def test_balanced_crops_4_5_and_enlarges_less_than_fill() -> None:
+    assert media.plan_crop(1920, 1080, 0.5, (4, 5)) == (864, 1080, 528, 0)
+    graph = media.build_video_filter(
+        mode="balanced", width=1920, height=1080, center_x=0.5, fps=30, ass_name=None, fonts_dir=None
+    )
+    assert "crop=864:1080:528:0,scale=1080:1350" in graph and "overlay=(W-w)/2:(H-h)/2" in graph
+    assert "luma_amount=0.40" in graph  # 1.25x enlargement -> light sharpening
+
+
+def test_sharpening_follows_the_enlargement() -> None:
+    assert media.sharpen_filter(1.0) == "" and media.sharpen_filter(0.56) == ""  # never on downscales
+    assert "luma_amount=0.61" in media.sharpen_filter(1080 / 606)  # fill from 1080p
+    assert "luma_amount=0.90" in media.sharpen_filter(4.0)  # capped
+    fit = media.build_video_filter(
+        mode="fit", width=1920, height=1080, center_x=0.5, fps=30, ass_name=None, fonts_dir=None
+    )
+    assert "unsharp" not in fit  # 1920 -> 1080 wide is a downscale
+    with pytest.raises(ValueError):
+        media.build_video_filter(
+            mode="zoom", width=1, height=1, center_x=0, fps=30, ass_name=None, fonts_dir=None
+        )

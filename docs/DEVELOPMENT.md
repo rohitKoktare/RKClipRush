@@ -152,6 +152,8 @@ Then: project → Overview → upload a video (tick the rights box) → wait for
 | `WHISPER_LANGUAGE` | auto-detect | Force the spoken language, for example `en` or `hi` |
 | `SOURCE_CACHE_DIR` | `<system temp>/cliprush-sources` | Where uploaded sources are cached for fast clip jobs |
 | `SOURCE_CACHE_MAX_GB` | `30` | Cache size limit; least recently used files are evicted |
+| `RENDER_PRESET` | `veryfast` | x264 preset. Slower presets make smaller files at the same quality, not sharper ones |
+| `RENDER_CRF` | `17` | Quality (12 to 28; lower is better and bigger) |
 | `VOICES_DIR` | `<system temp>/cliprush-voices` | Where Piper voices are downloaded (Docker: `/models/piper`) |
 | `WORKER_RECONCILE_INTERVAL_SECONDS` | `30` | Re-enqueue `processing_jobs` rows stuck in `queued` |
 | `YOUTUBE_API_KEY` | unset | YouTube Data API v3 key (metadata) |
@@ -179,7 +181,7 @@ Generate a secret: `python -c "import secrets; print(secrets.token_urlsafe(48))"
 | Migrations + RLS on Postgres (no Docker) | `python -m venv .venv-db && .venv-db\Scripts\pip install -r supabase/tests/requirements.txt && .venv-db\Scripts\python supabase/tests/verify_migrations.py` |
 | Migrations on the real Supabase stack | `npx supabase db reset` |
 
-Current baseline: 158 TS tests, 270 Python tests (with FFmpeg installed; some skip without it, and the real-voice test needs `CLIPRUSH_TEST_VOICES_DIR`), 17 migration checks (including per-caption voiceover), clean ESLint/tsc/ruff/mypy (strict).
+Current baseline: 158 TS tests, 276 Python tests (with FFmpeg installed; some skip without it, and the real-voice test needs `CLIPRUSH_TEST_VOICES_DIR`), 17 migration checks (including per-caption voiceover), clean ESLint/tsc/ruff/mypy (strict).
 
 ## Conventions
 

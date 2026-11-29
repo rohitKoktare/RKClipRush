@@ -160,7 +160,7 @@ export interface ClipDetail extends Clip {
   captionTemplateId: string | null;
   /** Per-clip caption style overrides on top of the template style. */
   captionStyle: Record<string, unknown>;
-  crop: { mode: "fill" | "fit"; centerX: number };
+  crop: { mode: "fill" | "balanced" | "fit"; centerX: number };
   /** Raw audio mix (clips.audio); read it with readAudioSettings from @cliprush/api-contracts. */
   audio: Record<string, unknown>;
   storagePath: string | null;

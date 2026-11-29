@@ -205,6 +205,16 @@ def test_mix_music_and_voice_with_ducking() -> None:
     assert "eval=frame" not in voice_chain
 
 
+def test_mix_normalises_loudness_before_the_limiter() -> None:
+    plan = build_audio_mix(
+        duration=10, source_has_audio=True, original_volume=1, music=None, voice_volume=None, normalize=True
+    )
+    assert plan.filter is not None
+    assert "loudnorm=I=-14:TP=-1.5:LRA=11,aresample=48000,alimiter" in plan.filter
+    assert read_audio_settings({}).normalize is True
+    assert read_audio_settings({"normalize": False}).normalize is False
+
+
 def test_mix_without_source_audio_numbers_inputs_from_one() -> None:
     plan = build_audio_mix(
         duration=5, source_has_audio=False, original_volume=1, music=None, voice_volume=1.0
@@ -398,3 +408,22 @@ def test_real_piper_voice_speaks(tmp_path: Path) -> None:
     assert rate == 22050 and 0.5 < len(normal) / rate < 3.0
     assert len(fast) < len(normal) * 0.85  # smaller length_scale = faster speech
     assert np.abs(normal).max() > 0.1
+
+
+@needs_ffmpeg
+def test_normalisation_lifts_quiet_game_audio(tmp_path: Path) -> None:
+    assert FFMPEG
+    quiet = tmp_path / "quiet.mp4"
+    lavfi = ["-f", "lavfi", "-i", "testsrc2=size=1280x720:rate=30:duration=6", "-f", "lavfi"]
+    tone = ["-i", "sine=frequency=440:duration=6", "-af", "volume=0.03"]
+    encode = ["-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p", "-c:a", "aac", "-shortest"]
+    subprocess.run([FFMPEG, "-v", "error", *lavfi, *tone, *encode, "-y", str(quiet)], check=True)  # noqa: S603
+    levels = {}
+    for normalize in (False, True):
+        repo = ready_repo({"normalize": normalize})
+        storage = LocalStorage(quiet)
+        work = tmp_path / str(normalize)
+        work.mkdir()
+        clip_render(audio_ctx(repo, storage, work))
+        levels[normalize] = mean_volume(rendered(storage, work), 0.5, 3.0)
+    assert levels[True] > levels[False] + 10, levels  # a 3% tone is brought up towards -14 LUFS

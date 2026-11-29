@@ -17,6 +17,7 @@ describe("audioSettingsSchema", () => {
   it("accepts music and a voiceover", () => {
     const value = {
       originalVolume: 0.3,
+      normalize: false,
       music: { trackId: TRACK, startAt: 42.5, volume: 0.4, fadeOut: true },
       voiceover: { enabled: true, voice: "en_GB-cori-medium", speed: 1.1, volume: 1, duck: true },
     };

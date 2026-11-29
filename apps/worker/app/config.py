@@ -5,6 +5,7 @@ from __future__ import annotations
 import tempfile
 from functools import lru_cache
 from pathlib import Path
+from typing import Literal
 
 from pydantic import Field, SecretStr, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -47,6 +48,13 @@ class Settings(BaseSettings):
     # faster-whisper model: tiny / base / small / medium. Bigger = more accurate, slower on CPU.
     whisper_model: str = Field(default="base", alias="WHISPER_MODEL")
     whisper_language: str | None = Field(default=None, alias="WHISPER_LANGUAGE")
+    # Render quality. x264 preset: slower = smaller file at the same quality, but longer renders.
+    # Measured on a real clip: sharpness comes from the scaling/sharpening filters, not the preset.
+    # CRF: lower = higher quality and bigger files (17 is visually near-lossless for most video).
+    render_preset: Literal[
+        "ultrafast", "superfast", "veryfast", "faster", "fast", "medium", "slow", "slower"
+    ] = Field(default="veryfast", alias="RENDER_PRESET")
+    render_crf: int = Field(default=17, ge=12, le=28, alias="RENDER_CRF")
 
     # Local cache of source videos (fetched once, reused by every short). Evicts oldest when full.
     source_cache_dir: Path = Field(

@@ -259,11 +259,12 @@ export function ClipEditor({
             <CardDescription>A 16:9 stream has to become a tall 9:16 video. Pick how.</CardDescription>
           </CardHeader>
           <CardContent className="space-y-5">
-            <div className="grid gap-2 sm:grid-cols-2" role="radiogroup" aria-label="Framing">
+            <div className="grid gap-2 sm:grid-cols-3" role="radiogroup" aria-label="Framing">
               {(
                 [
-                  ["fill", "Fill the screen", "Crops the sides to fill 9:16. Sharpest, but you lose the edges."],
-                  ["fit", "Fit the whole frame", "Keeps everything, on a blurred copy of itself."],
+                  ["fill", "Fill the screen", "Crops to a tall 9:16 strip. Biggest picture, but enlarged the most (softest)."],
+                  ["balanced", "Balanced", "A 4:5 window over a blurred copy. Shows more and stays sharper. Recommended."],
+                  ["fit", "Fit the whole frame", "Keeps everything, on a blurred copy of itself. Sharpest, smallest."],
                 ] as const
               ).map(([mode, label, hint]) => (
                 <button
@@ -279,7 +280,7 @@ export function ClipEditor({
                 </button>
               ))}
             </div>
-            {crop.mode === "fill" ? (
+            {crop.mode !== "fit" ? (
               <div className="space-y-3">
                 <Label>Horizontal position · {Math.round(crop.centerX * 100)}%</Label>
                 <Slider

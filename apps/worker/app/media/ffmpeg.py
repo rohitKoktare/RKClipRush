@@ -159,19 +159,22 @@ def _even_offset(value: float) -> int:
     return max(0, int(value) // 2 * 2)
 
 
-def plan_crop(width: int, height: int, center_x: float = 0.5) -> tuple[int, int, int, int]:
-    """Largest 9:16 window inside the frame: (crop_w, crop_h, x, y), all even.
+def plan_crop(
+    width: int, height: int, center_x: float = 0.5, aspect: tuple[int, int] = (OUT_W, OUT_H)
+) -> tuple[int, int, int, int]:
+    """Largest window of the given aspect (default 9:16) inside the frame: (crop_w, crop_h, x, y), all even.
 
     `center_x` in [0, 1] slides the window across the frame (0 = left edge).
-    Sources already narrower than 9:16 are cropped vertically instead.
+    Sources already narrower than the aspect are cropped vertically instead.
     """
+    aw, ah = aspect
     center_x = min(1.0, max(0.0, center_x))
-    if width * OUT_H >= height * OUT_W:  # wider than 9:16: use full height
+    if width * ah >= height * aw:  # wider than the aspect: use full height
         crop_h = _even(height)
-        crop_w = min(_even(height * OUT_W / OUT_H), _even(width))
-    else:  # narrower than 9:16: use full width
+        crop_w = min(_even(height * aw / ah), _even(width))
+    else:  # narrower than the aspect: use full width
         crop_w = _even(width)
-        crop_h = min(_even(width * OUT_H / OUT_W), _even(height))
+        crop_h = min(_even(width * ah / aw), _even(height))
     x = _even_offset((width - crop_w) * center_x) if width > crop_w else 0
     y = _even_offset((height - crop_h) / 2) if height > crop_h else 0
     return crop_w, crop_h, x, y
@@ -199,6 +202,31 @@ def escape_filter_value(value: str) -> str:
     return _escape(option_level, "\\'[],;")  # filtergraph syntax
 
 
+SCALE = "flags=lanczos+accurate_rnd+full_chroma_int"
+BALANCED_ASPECT = (4, 5)
+
+
+def sharpen_filter(scale_factor: float) -> str:
+    """Mild luma sharpening after enlarging a frame; nothing when it is not enlarged.
+
+    Enlarging softens detail, so the amount grows with the enlargement (capped so it never halos).
+    """
+    if scale_factor <= 1.08:
+        return ""
+    amount = min(0.9, 0.3 + 0.4 * (scale_factor - 1.0))
+    return f",unsharp=luma_msize_x=5:luma_msize_y=5:luma_amount={amount:.2f}:chroma_amount=0"
+
+
+def _blurred_background() -> str:
+    """Blurred, frame-filling copy of the video. Blurred at quarter size and then enlarged: it looks
+    the same (it is blurred anyway) and costs a fraction of blurring every full-size frame."""
+    w, h = OUT_W // 4, OUT_H // 4
+    return (
+        f"[a]scale={w}:{h}:force_original_aspect_ratio=increase,crop={w}:{h},boxblur=8:3,"
+        f"scale={OUT_W}:{OUT_H}:flags=bicubic[bg]"
+    )
+
+
 def build_video_filter(
     *,
     mode: str,
@@ -211,21 +239,33 @@ def build_video_filter(
 ) -> str:
     """Filter graph that produces a 1080x1920 frame with optional burned-in captions.
 
-    mode "fill": crop a 9:16 window out of the frame and scale it up (sharp, loses the sides).
-    mode "fit":  keep the whole frame, centred over a blurred copy of itself.
+    mode "fill":     crop a 9:16 window out of the frame and scale it up. Loses the sides and enlarges
+                     the most (1.8x for a 16:9 source), so it is sharpened.
+    mode "balanced": crop a 4:5 window (more of the scene, enlarged only 1.25x for a 16:9 source) and
+                     centre it over a blurred copy of the frame.
+    mode "fit":      keep the whole frame, centred over a blurred copy of itself. Sharpest.
     """
     if mode == "fit":
         graph = (
-            f"[0:v]split[a][b];"
-            f"[a]scale={OUT_W}:{OUT_H}:force_original_aspect_ratio=increase,crop={OUT_W}:{OUT_H},boxblur=24:6[bg];"
-            f"[b]scale={OUT_W}:-2:flags=lanczos[fg];"
+            f"[0:v]split[a][b];{_blurred_background()};"
+            f"[b]scale={OUT_W}:-2:{SCALE}{sharpen_filter(OUT_W / width)}[fg];"
+            f"[bg][fg]overlay=(W-w)/2:(H-h)/2,fps={fps}"
+        )
+    elif mode == "balanced":
+        cw, ch, x, y = plan_crop(width, height, center_x, BALANCED_ASPECT)
+        out_h = OUT_W * BALANCED_ASPECT[1] // BALANCED_ASPECT[0]  # 1350
+        graph = (
+            f"[0:v]split[a][b];{_blurred_background()};"
+            f"[b]crop={cw}:{ch}:{x}:{y},scale={OUT_W}:{out_h}:{SCALE}{sharpen_filter(OUT_W / cw)}[fg];"
             f"[bg][fg]overlay=(W-w)/2:(H-h)/2,fps={fps}"
         )
     elif mode == "fill":
         cw, ch, x, y = plan_crop(width, height, center_x)
-        graph = f"[0:v]crop={cw}:{ch}:{x}:{y},scale={OUT_W}:{OUT_H}:flags=lanczos,fps={fps}"
+        graph = (
+            f"[0:v]crop={cw}:{ch}:{x}:{y},scale={OUT_W}:{OUT_H}:{SCALE}{sharpen_filter(OUT_W / cw)},fps={fps}"
+        )
     else:
-        raise ValueError("mode must be 'fill' or 'fit'")
+        raise ValueError("mode must be 'fill', 'balanced' or 'fit'")
     if ass_name:
         subs = f"subtitles=filename={escape_filter_value(ass_name)}"
         if fonts_dir:
@@ -311,6 +351,8 @@ def render_short(
     cwd: Path,
     audio_filter: str | None = None,
     extra_inputs: Sequence[Sequence[str]] = (),
+    preset: str = "veryfast",
+    crf: int = 17,
     on_progress: Callable[[float], None] | None = None,
 ) -> None:
     """H.264 + AAC MP4, faststart, 1080x1920.
@@ -324,7 +366,7 @@ def render_short(
         inputs.extend(extra)
     graph = video_filter if audio_filter is None else f"{video_filter};{audio_filter}"
     audio_args = (
-        ["-an"] if audio_filter is None else ["-map", "[aout]", "-c:a", "aac", "-b:a", "160k", "-ar", "48000"]
+        ["-an"] if audio_filter is None else ["-map", "[aout]", "-c:a", "aac", "-b:a", "192k", "-ar", "48000"]
     )
     args = [
         *inputs,
@@ -338,11 +380,25 @@ def render_short(
         "-c:v",
         "libx264",
         "-preset",
-        "veryfast",
+        preset,
         "-crf",
-        "20",
+        str(crf),
+        # Cap spikes (fast 60 fps action) so the file stays easy to upload and play.
+        "-maxrate",
+        "20M",
+        "-bufsize",
+        "40M",
         "-profile:v",
         "high",
+        # Tag the colour space explicitly so players do not guess (HD video is BT.709).
+        "-colorspace",
+        "bt709",
+        "-color_primaries",
+        "bt709",
+        "-color_trc",
+        "bt709",
+        "-color_range",
+        "tv",
         "-movflags",
         "+faststart",
         "-y",

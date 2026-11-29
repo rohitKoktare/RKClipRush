@@ -122,6 +122,14 @@ export function AudioPanel({
           />
         </section>
 
+        <div className="flex items-center justify-between gap-3 rounded-md border border-border px-3 py-2">
+          <div>
+            <Label htmlFor="normalize">Even out loudness</Label>
+            <p className="text-xs text-muted-foreground">Brings the whole short to the level YouTube plays at, so quiet footage isn&apos;t quiet.</p>
+          </div>
+          <Switch id="normalize" checked={value.normalize} onCheckedChange={(c) => set({ normalize: c })} />
+        </div>
+
         <section className="space-y-3 border-t border-border pt-5">
           <h3 className="flex items-center gap-2 text-sm font-medium"><MusicIcon className="size-4" aria-hidden /> Background music</h3>
           <div className="flex flex-wrap items-center gap-2">

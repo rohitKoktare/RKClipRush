@@ -74,7 +74,7 @@ export async function listSourceVideos(projectId: string): Promise<Sourced<Sourc
 }
 
 const cropSchema = z
-  .object({ mode: z.enum(["fill", "fit"]).catch("fill"), centerX: z.number().min(0).max(1).catch(0.5) })
+  .object({ mode: z.enum(["fill", "balanced", "fit"]).catch("fill"), centerX: z.number().min(0).max(1).catch(0.5) })
   .catch({ mode: "fill", centerX: 0.5 });
 
 const clipSchema = z.object({

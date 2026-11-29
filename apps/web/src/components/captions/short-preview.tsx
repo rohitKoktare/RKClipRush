@@ -107,6 +107,13 @@ export function ShortPreview({
   }
 
   const fit = crop.mode === "fit";
+  const balanced = crop.mode === "balanced";
+  // Fill and Balanced crop a window that slides with centerX; Balanced is a 4:5 box (1350 of 1920 px tall).
+  const videoClass = fit
+    ? "absolute inset-0 top-1/2 h-auto w-full -translate-y-1/2"
+    : balanced
+      ? "absolute inset-x-0 top-1/2 h-[70.3125%] w-full -translate-y-1/2 object-cover"
+      : "absolute inset-0 h-full w-full object-cover";
   return (
     <div className="space-y-3">
       <CaptionPreview
@@ -127,7 +134,7 @@ export function ShortPreview({
               musicRef.current?.pause();
               setPlaying(false);
             }}
-            className={fit ? "absolute inset-0 top-1/2 h-auto w-full -translate-y-1/2" : "absolute inset-0 h-full w-full object-cover"}
+            className={videoClass}
             style={fit ? undefined : { objectPosition: `${crop.centerX * 100}% 50%` }}
           />
         ) : (
@@ -152,7 +159,7 @@ export function ShortPreview({
           </Button>
         </div>
       ) : null}
-      {fit ? (
+      {fit || balanced ? (
         <p className="text-center text-[11px] text-muted-foreground">The blurred background is added when rendering.</p>
       ) : null}
     </div>
