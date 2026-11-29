@@ -509,3 +509,29 @@ def test_parse_probe_ignores_cover_art_streams() -> None:
         }
     )
     assert only_art.video_codec == "png"  # nothing better to report; the job still fails on duration
+
+
+TAGS = ["-metadata", "title=GTA Őő — funny moments", "-y"]
+
+
+@needs_ffmpeg
+def test_probe_reads_files_whose_tags_are_not_cp1252(tmp_path: Path) -> None:
+    """A title with characters outside cp1252 once crashed the output reader and looked like 'no video'."""
+    assert FFMPEG and FFPROBE
+    path = tmp_path / "tagged.mp4"
+    subprocess.run(  # noqa: S603
+        [
+            FFMPEG,
+            "-v",
+            "error",
+            "-f",
+            "lavfi",
+            "-i",
+            "testsrc2=size=320x240:rate=10:duration=1",
+            *TAGS,
+            str(path),
+        ],
+        check=True,
+    )
+    info = media.probe(FFPROBE, str(path))
+    assert info.has_video and (info.width, info.height) == (320, 240)

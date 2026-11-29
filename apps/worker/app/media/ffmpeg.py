@@ -20,6 +20,9 @@ from typing import Any
 from app.jobs.errors import PermanentJobError, RetryableJobError
 
 PROTOCOLS = "file,http,https,tcp,tls,crypto"
+# FFmpeg tools write UTF-8 (file titles and tags can contain any character), so every subprocess here
+# decodes with encoding="utf-8". The platform default (cp1252 on Windows) crashed on such files
+# and looked like "no video stream".
 OUT_W, OUT_H = 1080, 1920
 
 
@@ -41,7 +44,13 @@ def detect_tool(name: str, configured: str | None = None, timeout: float = 5.0) 
         return ToolInfo(name=name, path=None, version=None)
     try:
         proc = subprocess.run(  # noqa: S603 - fixed binary, argument list only
-            [path, "-hide_banner", "-version"], capture_output=True, text=True, timeout=timeout, check=False
+            [path, "-hide_banner", "-version"],
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=timeout,
+            check=False,
         )
     except (OSError, subprocess.TimeoutExpired):
         return ToolInfo(name=name, path=path, version=None)
@@ -121,7 +130,15 @@ def probe(ffprobe: str, source: str, timeout: float = 120.0) -> MediaInfo:
         source,
     ]
     try:
-        proc = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout, check=False)  # noqa: S603
+        proc = subprocess.run(  # noqa: S603
+            cmd,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=timeout,
+            check=False,
+        )
     except subprocess.TimeoutExpired as exc:
         raise RetryableJobError("ffprobe timed out reading the source.", code="ffprobe_timeout") from exc
     if proc.returncode != 0:
@@ -232,7 +249,13 @@ def run_ffmpeg(
     with tempfile.TemporaryFile() as err:
         try:
             proc = subprocess.Popen(  # noqa: S603
-                cmd, cwd=cwd, stdout=subprocess.PIPE, stderr=err, text=True
+                cmd,
+                cwd=cwd,
+                stdout=subprocess.PIPE,
+                stderr=err,
+                text=True,
+                encoding="utf-8",
+                errors="replace",
             )
         except OSError as exc:
             raise PermanentJobError(f"Could not start ffmpeg: {exc}", code="ffmpeg_missing") from exc
