@@ -2,7 +2,7 @@
 
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { AudioLinesIcon, CheckCircle2Icon, ClapperboardIcon, DownloadIcon, Loader2Icon, PlusIcon, SaveIcon, Trash2Icon } from "lucide-react";
+import { AudioLinesIcon, CheckCircle2Icon, ClapperboardIcon, DownloadIcon, Loader2Icon, MicIcon, MicOffIcon, PlusIcon, SaveIcon, Trash2Icon } from "lucide-react";
 import { toast } from "sonner";
 import { CLIP_DURATIONS, type CaptionSegment, type ClipDetail, type ClipDuration, type ProcessingJob, type SourceVideo } from "@cliprush/shared-types";
 import { CAPTION_ANIMATIONS, CAPTION_POSITIONS, readAudioSettings, type AudioSettings, type CaptionStyle, type Crop } from "@cliprush/api-contracts";
@@ -114,6 +114,17 @@ export function ClipEditor({
     setSegments((all) => [...all, next]);
     touch();
   };
+  /** Marks one caption to be read by the voiceover (or not); turning one on also turns the voiceover on. */
+  const toggleVoiced = (index: number) => {
+    const next = !segments[index]?.voiced;
+    setSegments((all) => all.map((s, j) => (j === index ? { ...s, voiced: next } : s)));
+    if (next && !audio.voiceover.enabled) {
+      setAudio((a) => ({ ...a, voiceover: { ...a.voiceover, enabled: true } }));
+      toast.info("Voiceover turned on. Pick the voice in Audio below.");
+    }
+    touch();
+  };
+
   const rendering = jobs.some((j) => j.type === "clip_render" && (j.status === "queued" || j.status === "running"));
   const captioning = jobs.some((j) => j.type === "caption_generate" && (j.status === "queued" || j.status === "running"));
   const sourceReady = source?.status === "ready";
@@ -395,9 +406,21 @@ export function ClipEditor({
                       <span>s into the short</span>
                       <Button
                         type="button"
+                        size="sm"
+                        variant={seg.voiced ? "secondary" : "ghost"}
+                        className={`ml-auto h-7 gap-1 px-2 text-xs ${seg.voiced ? "text-primary" : "text-muted-foreground"}`}
+                        aria-pressed={Boolean(seg.voiced)}
+                        aria-label={`Speak caption ${i + 1} in the voiceover`}
+                        title={seg.voiced ? "The voiceover reads this line" : "Not spoken (shown on screen only)"}
+                        onClick={() => toggleVoiced(i)}
+                      >
+                        {seg.voiced ? <MicIcon /> : <MicOffIcon />}
+                        {seg.voiced ? "Spoken" : "Speak"}
+                      </Button>
+                      <Button
+                        type="button"
                         size="icon-xs"
                         variant="ghost"
-                        className="ml-auto"
                         aria-label={`Delete caption ${i + 1}`}
                         onClick={() => { setSegments((all) => all.filter((_, j) => j !== i)); touch(); }}
                       >
@@ -429,6 +452,7 @@ export function ClipEditor({
           organizationId={organizationId}
           shortSeconds={length}
           captionCount={segments.filter((s) => s.text.trim()).length}
+          voicedCount={segments.filter((s) => s.voiced && s.text.trim()).length}
           persistence={persistence}
         />
 

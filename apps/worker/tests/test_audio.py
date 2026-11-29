@@ -36,8 +36,8 @@ RATE = 22050
 TRACK = "track-1"
 
 
-def seg(start: float, end: float, text: str) -> Segment:
-    return Segment(start, end, text, ())
+def seg(start: float, end: float, text: str, voiced: bool = True) -> Segment:
+    return Segment(start, end, text, (), voiced=voiced)
 
 
 def tone_speaker(seconds_per_char: float = 0.05) -> Any:
@@ -134,6 +134,21 @@ def test_plan_voiceover_speed_setting_and_empty_input() -> None:
     assert plan_voiceover([], 5.0, 1.0, speak) is None
     assert plan_voiceover([seg(0, 1, "   ")], 5.0, 1.0, speak) is None
     assert plan_voiceover([seg(6, 7, "late")], 5.0, 1.0, speak) is None  # after the end of the short
+
+
+def test_plan_voiceover_speaks_only_lines_marked_voiced() -> None:
+    speak = tone_speaker()
+    segments = [
+        seg(0.0, 3.0, "there seems to be some activity", voiced=False),  # the game's own speech
+        seg(1.0, 2.0, "best moments of gta 6"),
+        seg(2.5, 4.0, "another transcribed line", voiced=False),
+    ]
+    plan = plan_voiceover(segments, 10.0, 1.0, speak)
+    assert plan is not None and [line.start for line in plan.lines] == [1.0]
+    assert [text for text, _ in speak.calls] == ["best moments of gta 6"]
+    # The slot runs to the end of the short, not to the next (silent) caption: no speed-up.
+    assert not plan.lines[0].sped_up
+    assert plan_voiceover([seg(0, 2, "game speech", voiced=False)], 5.0, 1.0, speak) is None
 
 
 def test_last_line_is_cut_at_the_end_of_the_short() -> None:
@@ -289,7 +304,14 @@ def test_render_with_music_replacing_the_game_audio(
 def test_render_voiceover_ducks_the_game_audio(source_mp4: Path, tmp_path: Path) -> None:
     speaker = ToneSpeaker()
     captions = [
-        {"segment_index": 0, "start_seconds": 2.0, "end_seconds": 3.5, "text": "watch this jump", "words": []}
+        {
+            "segment_index": 0,
+            "start_seconds": 2.0,
+            "end_seconds": 3.5,
+            "text": "watch this jump",
+            "words": [],
+            "voiceover": True,
+        }
     ]
     repo = ready_repo(
         {"originalVolume": 1, "voiceover": {"enabled": True, "voice": "en_US-kristin-medium", "duck": True}},
@@ -305,7 +327,14 @@ def test_render_voiceover_ducks_the_game_audio(source_mp4: Path, tmp_path: Path)
 @needs_ffmpeg
 def test_render_voiceover_alone_is_silent_between_lines(source_mp4: Path, tmp_path: Path) -> None:
     captions = [
-        {"segment_index": 0, "start_seconds": 2.0, "end_seconds": 3.5, "text": "watch this jump", "words": []}
+        {
+            "segment_index": 0,
+            "start_seconds": 2.0,
+            "end_seconds": 3.5,
+            "text": "watch this jump",
+            "words": [],
+            "voiceover": True,
+        }
     ]
     repo = ready_repo({"originalVolume": 0, "voiceover": {"enabled": True}}, captions)
     storage = LocalStorage(source_mp4)

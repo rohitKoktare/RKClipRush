@@ -9,6 +9,7 @@ Supabase Postgres 17. Schema source: [`supabase/migrations/`](../supabase/migrat
 | `20261128000200_caption_presets.sql` | The 3 system caption templates (product data, not seed) |
 | `20261129000000_public_discovery.sql` | `public_discovery` job type and discovery details on candidates |
 | `20261130000000_audio.sql` | `audio_tracks` music library, `clips.audio` mix settings, private `audio-tracks` bucket |
+| `20261130000100_caption_voiceover.sql` | `captions.voiceover`: whether the voiceover speaks a caption (default false) |
 
 ## Ownership model
 

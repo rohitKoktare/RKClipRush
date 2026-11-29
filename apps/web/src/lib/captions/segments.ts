@@ -38,7 +38,7 @@ export function shiftSegments(segments: CaptionSegment[], delta: number, duratio
 export function newSegment(segments: CaptionSegment[], duration: number): CaptionSegment | null {
   const start = round3(segments.reduce((latest, s) => Math.max(latest, s.end), 0));
   if (start >= duration - 0.2) return null;
-  return { start, end: round3(Math.min(start + 3, duration)), text: "", words: [] };
+  return { start, end: round3(Math.min(start + 3, duration)), text: "", words: [], voiced: true };
 }
 
 /** Changes a caption's time range (clamped to the clip) and re-times its words evenly. */

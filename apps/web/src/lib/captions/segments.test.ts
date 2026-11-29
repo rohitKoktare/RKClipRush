@@ -94,12 +94,12 @@ describe("captionAt", () => {
 
 describe("newSegment", () => {
   it("starts at the beginning when there are no captions", () => {
-    expect(newSegment([], 20)).toEqual({ start: 0, end: 3, text: "", words: [] });
+    expect(newSegment([], 20)).toEqual({ start: 0, end: 3, text: "", words: [], voiced: true });
   });
 
   it("goes after the last caption and stays inside the clip", () => {
     const next = newSegment([{ start: 0, end: 18.5, text: "x", words: [] }], 20);
-    expect(next).toEqual({ start: 18.5, end: 20, text: "", words: [] });
+    expect(next).toEqual({ start: 18.5, end: 20, text: "", words: [], voiced: true });
   });
 
   it("returns null when there is no room left", () => {

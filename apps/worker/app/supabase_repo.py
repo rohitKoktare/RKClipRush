@@ -297,7 +297,7 @@ class SupabaseRepository:
             "GET",
             "captions",
             params={
-                "select": "segment_index,start_seconds,end_seconds,text,words",
+                "select": "segment_index,start_seconds,end_seconds,text,words,voiceover",
                 "clip_id": f"eq.{clip_id}",
                 "order": "segment_index.asc",
                 "limit": "1000",

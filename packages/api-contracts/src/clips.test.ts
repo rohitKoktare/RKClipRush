@@ -123,3 +123,11 @@ describe("registerSourceRequestSchema", () => {
     expect(registerSourceRequestSchema.safeParse({ ...base, rightsBasis: "found_online" }).success).toBe(false);
   });
 });
+
+describe("caption voiceover flag", () => {
+  it("defaults to not spoken and keeps an explicit choice", () => {
+    const base = { start: 0, end: 2, text: "Best moments of GTA 6", words: [] };
+    expect(captionSegmentSchema.parse(base).voiced).toBe(false);
+    expect(captionSegmentSchema.parse({ ...base, voiced: true }).voiced).toBe(true);
+  });
+});

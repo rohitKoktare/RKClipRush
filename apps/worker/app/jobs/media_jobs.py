@@ -206,6 +206,7 @@ def _segments_from_rows(rows: list[dict[str, Any]]) -> list[Segment]:
             float(r["end_seconds"]),
             str(r["text"]),
             tuple(Word(str(w["word"]), float(w["start"]), float(w["end"])) for w in (r.get("words") or [])),
+            voiced=bool(r.get("voiceover")),
         )
         for r in rows
     ]

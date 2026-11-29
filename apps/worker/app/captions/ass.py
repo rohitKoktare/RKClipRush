@@ -71,6 +71,8 @@ class Segment:
     end: float
     text: str
     words: Sequence[Word] = field(default_factory=tuple)
+    #: Whether the voiceover speaks this line (captions are shown either way).
+    voiced: bool = False
 
 
 # -- helpers -----------------------------------------------------------------------

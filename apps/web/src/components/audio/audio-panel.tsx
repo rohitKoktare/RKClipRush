@@ -35,6 +35,7 @@ export function AudioPanel({
   organizationId,
   shortSeconds,
   captionCount,
+  voicedCount,
   persistence,
 }: {
   value: AudioSettings;
@@ -44,6 +45,8 @@ export function AudioPanel({
   organizationId: string;
   shortSeconds: number;
   captionCount: number;
+  /** Captions marked to be spoken. */
+  voicedCount: number;
   persistence: boolean;
 }) {
   const router = useRouter();
@@ -216,12 +219,20 @@ export function AudioPanel({
             <Switch checked={voice.enabled} onCheckedChange={(c) => setVoice({ enabled: c })} aria-label="Read the captions aloud" />
           </div>
           <p className="text-xs text-muted-foreground">
-            A voice reads each caption when it appears on screen. The speech is made on your worker with open-source Piper,
-            so there is no API key or cost. English voices only for now.
+            A voice reads the captions you mark with <strong>Speak</strong> (in Caption text above), each when it appears on
+            screen. Captions taken from the video&apos;s own speech are not spoken unless you mark them. The speech is made on
+            your worker with open-source Piper, so there is no API key or cost. English voices only for now.
           </p>
-          {voice.enabled && captionCount === 0 ? (
+          {voice.enabled && voicedCount === 0 ? (
             <p className="rounded-md bg-warning/10 px-3 py-2 text-sm text-warning">
-              The voice reads your captions, and this short has none yet. Use Add caption above to write what it should say.
+              {captionCount === 0
+                ? "The voice reads your captions, and this short has none yet. Use Add caption above to write what it should say."
+                : "No caption is marked to be spoken yet. Click Speak on the lines the voice should read."}
+            </p>
+          ) : null}
+          {voice.enabled && voicedCount > 0 ? (
+            <p className="text-xs text-foreground">
+              {voicedCount} of {captionCount} caption{captionCount === 1 ? "" : "s"} will be spoken.
             </p>
           ) : null}
           {voice.enabled ? (

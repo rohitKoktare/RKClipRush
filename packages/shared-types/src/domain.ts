@@ -135,6 +135,8 @@ export interface CaptionSegment {
   end: number;
   text: string;
   words: CaptionWord[];
+  /** True when the voiceover should speak this line. Missing means false. */
+  voiced?: boolean;
 }
 
 export interface Clip {

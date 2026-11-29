@@ -84,6 +84,8 @@ export const captionSegmentSchema = z
     end: z.number().min(0),
     text: z.string().trim().min(1).max(500),
     words: z.array(captionWordSchema).max(200),
+    /** Whether the voiceover speaks this line. */
+    voiced: z.boolean().default(false),
   })
   .refine((s) => s.end > s.start, { message: "A caption must end after it starts" });
 export type CaptionSegmentInput = z.infer<typeof captionSegmentSchema>;
@@ -92,7 +94,7 @@ export const saveCaptionsRequestSchema = z.object({
   clipId: z.uuid(),
   segments: z.array(captionSegmentSchema).max(200),
 });
-export type SaveCaptionsRequest = z.infer<typeof saveCaptionsRequestSchema>;
+export type SaveCaptionsRequest = z.input<typeof saveCaptionsRequestSchema>;
 
 export const SOURCE_MIME_TYPES = ["video/mp4", "video/quicktime", "video/x-matroska", "video/webm"] as const;
 

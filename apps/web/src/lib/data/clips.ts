@@ -160,6 +160,7 @@ const captionRowSchema = z.object({
   end_seconds: num,
   text: z.string(),
   words: z.array(wordSchema).catch([]),
+  voiceover: z.boolean().catch(false),
 });
 
 export async function listCaptions(clipId: string, duration: number): Promise<CaptionSegment[]> {
@@ -167,14 +168,14 @@ export async function listCaptions(clipId: string, duration: number): Promise<Ca
   if (!supabase) return [{ start: 0.3, end: Math.min(duration, 4), text: MOCK_CAPTION_TEXT, words: evenWords(MOCK_CAPTION_TEXT, 0.3, Math.min(duration, 4)) }];
   const { data, error } = await supabase
     .from("captions")
-    .select("start_seconds, end_seconds, text, words")
+    .select("start_seconds, end_seconds, text, words, voiceover")
     .eq("clip_id", clipId)
     .order("segment_index", { ascending: true })
     .limit(500);
   if (error) throw new Error(`Failed to load captions: ${error.message}`);
   return (data ?? []).map((raw) => {
     const r = captionRowSchema.parse(raw);
-    return { start: r.start_seconds, end: r.end_seconds, text: r.text, words: r.words };
+    return { start: r.start_seconds, end: r.end_seconds, text: r.text, words: r.words, voiced: r.voiceover };
   });
 }
 

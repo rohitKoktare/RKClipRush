@@ -105,6 +105,7 @@ export async function saveCaptions(input: SaveCaptionsRequest): Promise<SaveResu
       end_seconds: s.end,
       text: s.text,
       words: s.words,
+      voiceover: s.voiced,
       source: "manual",
     })),
   );

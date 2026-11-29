@@ -357,8 +357,18 @@ def run_checks(uri: str) -> None:
                 "update clips set audio = '{\"originalVolume\": 0.5}'::jsonb where id = %s", (clip,)
             )
             assert conn.execute("select audio->>'originalVolume' from clips where id = %s", (clip,)).fetchone()[0] == "0.5"
+            conn.execute(
+                "insert into captions (organization_id, clip_id, segment_index, start_seconds, end_seconds, text) "
+                "values (%s, %s, 0, 0, 2, 'game speech'), (%s, %s, 1, 2, 4, 'Best moments')",
+                (org_a, clip, org_a, clip),
+            )
+            conn.execute("update captions set voiceover = true where clip_id = %s and segment_index = 1", (clip,))
+            flags = conn.execute(
+                "select voiceover from captions where clip_id = %s order by segment_index", (clip,)
+            ).fetchall()
+            assert flags == [(False,), (True,)], flags
 
-        check("clips: only 15/30/45/60 s targets; users cannot mark clips rendered; audio is editable", clip_rules)
+        check("clips: only 15/30/45/60 s targets; users cannot mark clips rendered; audio and per-caption voiceover are editable", clip_rules)
 
         def updated_at() -> None:
             as_admin(conn)

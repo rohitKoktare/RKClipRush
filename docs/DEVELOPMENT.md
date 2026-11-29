@@ -179,7 +179,7 @@ Generate a secret: `python -c "import secrets; print(secrets.token_urlsafe(48))"
 | Migrations + RLS on Postgres (no Docker) | `python -m venv .venv-db && .venv-db\Scripts\pip install -r supabase/tests/requirements.txt && .venv-db\Scripts\python supabase/tests/verify_migrations.py` |
 | Migrations on the real Supabase stack | `npx supabase db reset` |
 
-Current baseline: 157 TS tests, 268 Python tests (with FFmpeg installed; some skip without it, and the real-voice test needs `CLIPRUSH_TEST_VOICES_DIR`), 17 migration checks, clean ESLint/tsc/ruff/mypy (strict).
+Current baseline: 158 TS tests, 270 Python tests (with FFmpeg installed; some skip without it, and the real-voice test needs `CLIPRUSH_TEST_VOICES_DIR`), 17 migration checks (including per-caption voiceover), clean ESLint/tsc/ruff/mypy (strict).
 
 ## Conventions
 

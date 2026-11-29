@@ -99,7 +99,7 @@ SpeakFn = Callable[[str, float], tuple[Any, int]]
 def plan_voiceover(
     segments: Sequence[Segment], duration: float, speed: float, speak: SpeakFn
 ) -> VoicePlan | None:
-    """Speaks each caption at its start time, fitted before the next caption begins.
+    """Speaks each caption marked `voiced` at its start time, fitted before the next spoken line begins.
 
     `speak(text, length_scale)` returns (samples, rate); length_scale 1 is the voice's
     natural pace and smaller is faster. A line too long for its slot is re-spoken up to
@@ -107,7 +107,9 @@ def plan_voiceover(
     """
     import numpy as np
 
-    spoken = sorted((s for s in segments if s.text.strip() and s.start < duration), key=lambda s: s.start)
+    spoken = sorted(
+        (s for s in segments if s.voiced and s.text.strip() and s.start < duration), key=lambda s: s.start
+    )
     if not spoken:
         return None
     base_scale = 1.0 / speed
