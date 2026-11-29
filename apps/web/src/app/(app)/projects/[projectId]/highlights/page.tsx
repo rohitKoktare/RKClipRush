@@ -2,12 +2,13 @@ import { Suspense } from "react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { AudioWaveformIcon, CheckIcon, PencilIcon, SearchIcon, XIcon } from "lucide-react";
+import { AudioWaveformIcon, PencilIcon, SearchIcon } from "lucide-react";
 import { computeHighlightScore } from "@cliprush/shared-types";
 import { AutoRefresh } from "@/components/auto-refresh";
 import { CreateShortButton } from "@/components/jobs/create-short-button";
 import { DiscoveryList } from "@/components/discovery/discovery-list";
 import { StartJobButton } from "@/components/jobs/start-job-button";
+import { ReviewButtons } from "@/components/highlights/review-buttons";
 import { ScoreBreakdown } from "@/components/highlights/score-breakdown";
 import { MockDataBanner } from "@/components/mock-data-banner";
 import { PageHeader } from "@/components/page-header";
@@ -67,7 +68,12 @@ async function Highlights({ params }: { params: PageProps<"/projects/[projectId]
 
   const ranked = analysed
     .map((candidate) => ({ candidate, score: computeHighlightScore(candidate.signals) }))
-    .sort((a, b) => (b.score.finalScore ?? -1) - (a.score.finalScore ?? -1));
+    // Rejected moments sink to the bottom; otherwise best score first.
+    .sort(
+      (a, b) =>
+        Number(a.candidate.reviewStatus === "rejected") - Number(b.candidate.reviewStatus === "rejected") ||
+        (b.score.finalScore ?? -1) - (a.score.finalScore ?? -1),
+    );
 
   return (
     <>
@@ -82,7 +88,7 @@ async function Highlights({ params }: { params: PageProps<"/projects/[projectId]
       />
       {source === "mock" ? (
         <MockDataBanner>
-          These highlights are sample data. Configure Supabase and upload a video to find real moments. Approve and reject are not built yet.
+          These highlights are sample data. Configure Supabase and upload a video to find real moments.
         </MockDataBanner>
       ) : null}
       <AutoRefresh active={source !== "mock" && (discoveryRunning || detectRunning)} />
@@ -166,7 +172,7 @@ async function Highlights({ params }: { params: PageProps<"/projects/[projectId]
             const clip = clips.find((c) => c.candidateId === candidate.id);
             return (
               <li key={candidate.id}>
-                <Card>
+                <Card className={candidate.reviewStatus === "rejected" ? "opacity-60" : undefined}>
                   <CardContent className="grid gap-6 lg:grid-cols-[auto_1fr_20rem]">
                     <div className="flex items-start gap-4">
                       <span className="flex size-8 items-center justify-center rounded-full bg-muted text-sm font-semibold tabular-nums">
@@ -203,12 +209,11 @@ async function Highlights({ params }: { params: PageProps<"/projects/[projectId]
                         ))}
                       </ul>
                       <div className="flex flex-wrap gap-2 pt-1">
-                        <Button size="sm" variant="secondary" disabled>
-                          <CheckIcon data-icon="inline-start" /> Approve
-                        </Button>
-                        <Button size="sm" variant="ghost" disabled>
-                          <XIcon data-icon="inline-start" /> Reject
-                        </Button>
+                        <ReviewButtons
+                          candidateId={candidate.id}
+                          status={candidate.reviewStatus}
+                          disabledReason={isDemo ? "Not available in demo mode." : undefined}
+                        />
                         <CreateShortButton
                           projectId={shorts.projectId}
                           sourceVideoId={shorts.sourceVideoId}
