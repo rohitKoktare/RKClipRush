@@ -121,3 +121,20 @@ def test_replace_media_candidates_with_nothing_only_clears() -> None:
     repo, seen = repo_with(lambda _r: httpx.Response(204))
     repo.replace_media_candidates("p", [])
     assert [r.method for r in seen] == ["DELETE"]
+
+
+def test_export_clips_are_read_through_the_items_in_order() -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(
+            200, json=[{"clips": {"id": "c1", "title": "a"}}, {"clips": None}, {"clips": {"id": "c2"}}]
+        )
+
+    repo, seen = repo_with(handler)
+    assert [c["id"] for c in repo.list_export_clips("e1")] == ["c1", "c2"]
+    params = seen[0].url.params
+    assert seen[0].url.path == "/rest/v1/export_items" and params["export_id"] == "eq.e1"
+    assert (
+        "clips(" in params["select"]
+        and "storage_path" in params["select"]
+        and params["order"].startswith("created_at")
+    )

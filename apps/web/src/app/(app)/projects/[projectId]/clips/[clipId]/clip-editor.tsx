@@ -6,6 +6,7 @@ import { AudioLinesIcon, CheckCircle2Icon, ClapperboardIcon, DownloadIcon, Loade
 import { toast } from "sonner";
 import { CLIP_DURATIONS, type CaptionSegment, type ClipDetail, type ClipDuration, type ProcessingJob, type SourceVideo } from "@cliprush/shared-types";
 import { CAPTION_ANIMATIONS, CAPTION_POSITIONS, readAudioSettings, type AudioSettings, type CaptionStyle, type Crop } from "@cliprush/api-contracts";
+import { saveCaptionTemplate } from "@/app/(app)/caption-templates/actions";
 import { startProjectJob } from "@/app/(app)/projects/[projectId]/actions";
 import { AudioPanel } from "@/components/audio/audio-panel";
 import { ScriptWriter, type ScriptWriterCapability } from "@/components/captions/script-writer";
@@ -84,6 +85,8 @@ export function ClipEditor({
   const [segments, setSegments] = useState<CaptionSegment[]>(initialCaptions);
   const [audio, setAudio] = useState<AudioSettings>(() => readAudioSettings(clip.audio));
   const [dirty, setDirty] = useState(false);
+  const [templateName, setTemplateName] = useState("");
+  const [savingTemplate, setSavingTemplate] = useState(false);
 
   const touch = () => setDirty(true);
   const updateStyle = <K extends keyof CaptionStyle>(key: K, value: CaptionStyle[K]) => {
@@ -97,6 +100,22 @@ export function ClipEditor({
     setTemplateId(id);
     setStyle(template.style);
     touch();
+  };
+
+  /** Saves the current caption style as a reusable workspace template and selects it. */
+  const saveTemplate = async () => {
+    setSavingTemplate(true);
+    const result = await saveCaptionTemplate({ organizationId, name: templateName, style });
+    setSavingTemplate(false);
+    if (!result.ok) {
+      toast.error(result.error);
+      return;
+    }
+    setTemplateId(result.templateId);
+    setTemplateName("");
+    touch();
+    toast.success("Template saved. It's now in the Style list for every short.");
+    router.refresh();
   };
 
   const changeRange = (next: Range) => {
@@ -370,6 +389,31 @@ export function ClipEditor({
             <ColorField label="Text colour" value={style.textColor} onChange={(v) => updateStyle("textColor", v)} />
             <ColorField label="Highlight colour" value={style.highlightColor} onChange={(v) => updateStyle("highlightColor", v)} />
             <ColorField label="Outline colour" value={style.outlineColor} onChange={(v) => updateStyle("outlineColor", v)} />
+            <div className="space-y-2 md:col-span-2">
+              <Label htmlFor="template-name">Save this look as a template</Label>
+              <div className="flex flex-wrap gap-2">
+                <Input
+                  id="template-name"
+                  value={templateName}
+                  maxLength={80}
+                  placeholder="e.g. My hype style"
+                  className="max-w-xs"
+                  onChange={(e) => setTemplateName(e.target.value)}
+                />
+                <Button
+                  type="button"
+                  variant="outline"
+                  disabled={!persistence || savingTemplate || !templateName.trim()}
+                  onClick={() => void saveTemplate()}
+                >
+                  {savingTemplate ? <Loader2Icon className="animate-spin" data-icon="inline-start" /> : <SaveIcon data-icon="inline-start" />}
+                  Save template
+                </Button>
+              </div>
+              <p className="text-xs text-muted-foreground">
+                Saves size, position, colours, outline, animation and words per line for reuse on any short in this workspace.
+              </p>
+            </div>
           </CardContent>
         </Card>
 

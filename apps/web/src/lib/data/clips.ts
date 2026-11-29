@@ -184,21 +184,25 @@ export interface CaptionTemplate {
   key: string;
   name: string;
   style: CaptionStyle;
+  /** True for the built-in presets; false for templates the workspace saved. */
+  isSystem: boolean;
 }
 
 /** System presets and the workspace's own templates. Demo mode falls back to the built-in presets. */
 export async function listCaptionTemplates(): Promise<Sourced<CaptionTemplate[]>> {
   const supabase = await createSupabaseServerClient();
-  const builtIn = CAPTION_PRESETS.map((p) => ({ id: p.key, key: p.key, name: p.name, style: p.style }));
+  const builtIn = CAPTION_PRESETS.map((p) => ({ id: p.key, key: p.key, name: p.name, style: p.style, isSystem: true }));
   if (!supabase) return { source: "mock", data: builtIn };
   const { data, error } = await supabase
     .from("caption_templates")
-    .select("id, key, name, style")
+    .select("id, key, name, style, is_system")
     .order("created_at", { ascending: true });
   if (error) throw new Error(`Failed to load caption templates: ${error.message}`);
   const templates = (data ?? []).flatMap((raw) => {
-    const r = z.object({ id: z.string(), key: z.string(), name: z.string(), style: captionStyleSchema }).safeParse(raw);
-    return r.success ? [r.data] : [];
+    const r = z
+      .object({ id: z.string(), key: z.string(), name: z.string(), style: captionStyleSchema, is_system: z.boolean() })
+      .safeParse(raw);
+    return r.success ? [{ id: r.data.id, key: r.data.key, name: r.data.name, style: r.data.style, isSystem: r.data.is_system }] : [];
   });
   return { source: "supabase", data: templates.length > 0 ? templates : builtIn };
 }
@@ -254,7 +258,7 @@ export async function listClipJobs(clipId: string): Promise<ProcessingJob[]> {
  * `download` makes the browser save the file under that name instead of playing it.
  */
 export async function signedStorageUrl(
-  bucket: "source-videos" | "clip-renders" | "audio-tracks",
+  bucket: "source-videos" | "clip-renders" | "audio-tracks" | "exports",
   path: string | null,
   seconds = 3600,
   download?: string,

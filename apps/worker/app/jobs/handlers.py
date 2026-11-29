@@ -14,6 +14,7 @@ from app.domain.enums import JobType
 from app.jobs.context import JobContext
 from app.jobs.discovery_job import public_discovery
 from app.jobs.errors import PermanentJobError
+from app.jobs.export_job import export_bundle
 from app.jobs.highlight_job import highlight_detect
 from app.jobs.media_jobs import caption_generate, clip_render, media_extract
 from app.jobs.script_job import script_generate
@@ -59,4 +60,5 @@ HANDLERS: Mapping[JobType, Handler] = {
     JobType.CLIP_RENDER: clip_render,
     JobType.HIGHLIGHT_DETECT: highlight_detect,
     JobType.SCRIPT_GENERATE: script_generate,
+    JobType.EXPORT_BUNDLE: export_bundle,
 }

@@ -94,6 +94,8 @@ Full command list, including linting the worker and verifying migrations, is in 
 - **Audio mix**: turn the game audio down or mute it, add background music from your own uploads (choose which part of the song plays, volume, fade-out, previewed in sync with the video), and have a voice read your captions aloud with open-source Piper (no API key; four English voices licensed for commercial use). Game audio and music dip automatically while the voice speaks.
 - **AI voiceover script** (optional): pick a tone, say what happens, and a model drafts short hook-first lines timed to the short. You review the draft; Use this script turns it into spoken captions. Off by default; runs on Claude (paid per script, about ₹1 each with the default model) or a free local model via Ollama. Only text is sent, never the video.
 - **Review moments**: approve or reject detected highlights; rejected ones sink to the bottom.
+- **Caption templates**: save any short's caption look as a workspace template and reuse it; manage them on the Caption templates page.
+- **ZIP export**: on Generated Clips, pick shorts (or Select all) and download one ZIP with each MP4 and an .srt caption file. ZIPs are kept 7 days.
 - **Live preview** plays the real video with the captions drawn at the render's size and position.
 - **Render** with FFmpeg to 1080×1920 H.264 + AAC MP4 (30 or 60 fps depending on the source), with a thumbnail, then **download** it.
 

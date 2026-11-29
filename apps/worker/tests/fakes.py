@@ -51,6 +51,32 @@ class FakeRepo:
         return self.audio_tracks.get(track_id)
 
     jobs_today: int = 0
+    exports: dict[str, dict[str, Any]] = field(default_factory=dict)
+    export_items: dict[str, list[str]] = field(default_factory=dict)
+
+    def get_export(self, export_id: str) -> dict[str, Any] | None:
+        e = self.exports.get(export_id)
+        return {"id": export_id, **e} if e else None
+
+    def update_export(self, export_id: str, fields: dict[str, Any]) -> None:
+        self.exports[export_id].update(fields)
+
+    def list_export_clips(self, export_id: str) -> list[dict[str, Any]]:
+        return [
+            {"id": cid, **self.clips[cid]}
+            for cid in self.export_items.get(export_id, [])
+            if cid in self.clips
+        ]
+
+    def list_expired_exports(self, organization_id: str, now_iso: str) -> list[dict[str, Any]]:
+        return [
+            {"id": eid, "storage_path": e.get("storage_path")}
+            for eid, e in self.exports.items()
+            if e["organization_id"] == organization_id
+            and e.get("status") == "ready"
+            and e.get("expires_at")
+            and e["expires_at"] < now_iso
+        ]
 
     def count_jobs_since(self, organization_id: str, job_type: str, since_iso: str) -> int:
         return self.jobs_today

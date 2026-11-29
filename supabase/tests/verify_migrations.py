@@ -305,6 +305,29 @@ def run_checks(uri: str) -> None:
 
         check("audio tracks: org-scoped, attested, folder-checked, other orgs cannot see or delete", audio_tracks)
 
+        def caption_templates() -> None:
+            as_user(conn, user_a)
+            style = '{"fontSize": 80}'
+            tpl = conn.execute(
+                "insert into caption_templates (organization_id, key, name, style) values (%s, 'mine-1', 'Mine', %s) returning id",
+                (org_a, style),
+            ).fetchone()[0]
+            expect_error(  # system presets (no organization) cannot be created by users
+                conn,
+                "insert into caption_templates (organization_id, key, name, style) values (null, 'x', 'X', %s)",
+                (style,),
+            )
+            system_deleted = conn.execute("delete from caption_templates where is_system returning id").fetchall()
+            assert system_deleted == [], "user deleted a system preset"
+            as_user(conn, user_b)
+            assert conn.execute("select count(*) from caption_templates where id = %s", (tpl,)).fetchone()[0] == 0
+            assert conn.execute("delete from caption_templates where id = %s returning id", (tpl,)).fetchall() == []
+            as_user(conn, user_a)
+            assert conn.execute("delete from caption_templates where id = %s returning id", (tpl,)).fetchall()
+
+        check("caption templates: workspace-only, system presets untouchable", caption_templates)
+
+
         def scores() -> None:
             as_admin(conn)
             cand = conn.execute(
@@ -369,6 +392,25 @@ def run_checks(uri: str) -> None:
             assert flags == [(False,), (True,)], flags
 
         check("clips: only 15/30/45/60 s targets; users cannot mark clips rendered; audio and per-caption voiceover are editable", clip_rules)
+
+        def exports() -> None:
+            as_user(conn, user_a)
+            exp = conn.execute(
+                "insert into exports (organization_id, requested_by, kind) values (%s, %s, 'batch_zip') returning id",
+                (org_a, user_a),
+            ).fetchone()[0]  # no project: an export may span projects
+            clip = conn.execute("select id from clips where organization_id = %s limit 1", (org_a,)).fetchone()[0]
+            conn.execute("insert into export_items (organization_id, export_id, clip_id) values (%s, %s, %s)", (org_a, exp, clip))
+            expect_error(conn, "update exports set status = 'ready' where id = %s", (exp,))  # only the worker sets status
+            as_user(conn, user_b)
+            assert conn.execute("select count(*) from exports where id = %s", (exp,)).fetchone()[0] == 0
+            expect_error(
+                conn,
+                "insert into export_items (organization_id, export_id, clip_id) values (%s, %s, %s)",
+                (org_a, exp, clip),
+            )
+
+        check("exports: may span projects, org-scoped, status set by the worker only", exports)
 
         def updated_at() -> None:
             as_admin(conn)

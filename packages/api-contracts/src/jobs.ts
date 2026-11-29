@@ -39,6 +39,7 @@ export const USER_STARTABLE_JOB_TYPES = [
   "clip_render",
   "highlight_detect",
   "script_generate",
+  "export_bundle",
 ] as const;
 export type UserStartableJobType = (typeof USER_STARTABLE_JOB_TYPES)[number];
 

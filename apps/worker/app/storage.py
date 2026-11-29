@@ -22,6 +22,7 @@ class Storage(Protocol):
     def signed_url(self, bucket: str, path: str, expires_seconds: int = 3600) -> str: ...
     def upload(self, bucket: str, path: str, file: Path, content_type: str | None = None) -> None: ...
     def download(self, bucket: str, path: str, dest: Path) -> None: ...
+    def remove(self, bucket: str, paths: list[str]) -> None: ...
 
 
 def _check_path(path: str) -> str:
@@ -71,6 +72,22 @@ class SupabaseStorage:
                         handle.write(chunk)
         except httpx.HTTPError as exc:
             raise RetryableJobError(f"Storage unreachable: {exc}", code="storage_unavailable") from exc
+
+    def remove(self, bucket: str, paths: list[str]) -> None:
+        """Deletes objects; missing ones are ignored."""
+        if not paths:
+            return
+        try:
+            res = self._client.request(
+                "DELETE",
+                f"{self._base}/object/{bucket}",
+                json={"prefixes": [_check_path(p) for p in paths]},
+                headers=self._headers,
+            )
+        except httpx.HTTPError as exc:
+            raise RetryableJobError(f"Storage unreachable: {exc}", code="storage_unavailable") from exc
+        if res.status_code >= 500:
+            raise RetryableJobError(f"Storage error {res.status_code}", code="storage_unavailable")
 
     def upload(self, bucket: str, path: str, file: Path, content_type: str | None = None) -> None:
         headers = {

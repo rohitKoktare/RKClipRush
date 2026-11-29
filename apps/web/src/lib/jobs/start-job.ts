@@ -30,7 +30,7 @@ export async function startJob(
   type: UserStartableJobType,
   requestId: string,
   /** The clip or source video the job works on; its id is added to the payload. */
-  target?: { key: "clipId" | "sourceVideoId"; id: string },
+  target?: { key: "clipId" | "sourceVideoId" | "exportId"; id: string },
   /** Extra payload fields for the worker (for example autoCaptions). */
   extraPayload: Record<string, unknown> = {},
 ): Promise<StartJobResult> {

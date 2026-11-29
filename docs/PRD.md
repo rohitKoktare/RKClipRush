@@ -56,8 +56,8 @@ The first use case is GTA 6 livestreams. The product starts as a personal creato
 | 3 | Media extraction and AI analysis: audio energy, transcription, pluggable vision provider, candidate generation | Partly built: **highlights from sound and motion** in the uploaded file (`highlight_detect`, ADR 0013), scored with the shared engine. **Vision/gameplay classification and dialogue signals still to do** |
 | 4 | Scoring job and highlight review actions | |
 | 5 | Clip rendering (FFmpeg 9:16, H.264, thumbnails) | ✅ Built and tested with real FFmpeg; fill, balanced and fit framing; quality measured (see ARCHITECTURE) |
-| 6 | Captions: word timing, ASS burn-in, editor persistence, custom templates | ✅ Whisper word timing, ASS burn-in, saved editing, 3 presets. **Custom saved templates still to do** |
-| 7 | Export (single + ZIP, signed URLs, expiry) | Single download with signed URL ✅. **Batch ZIP and expiry still to do** |
+| 6 | Captions: word timing, ASS burn-in, editor persistence, custom templates | ✅ Whisper word timing, ASS burn-in, saved editing, 3 presets, saved workspace templates |
+| 7 | Export (single + ZIP, signed URLs, expiry) | ✅ Single download; ZIP of up to 50 shorts with SRT captions, signed URLs, 7-day expiry (expired ZIPs deleted on the next export) |
 | 8 | SaaS: teams, billing, quotas, onboarding | |
 
 ## Non-goals (for now)

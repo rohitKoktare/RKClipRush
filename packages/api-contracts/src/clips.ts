@@ -109,3 +109,17 @@ export const registerSourceRequestSchema = z.object({
   rightsConfirmed: z.literal(true, { error: "Confirm that you have the rights to this video" }),
 });
 export type RegisterSourceRequest = z.infer<typeof registerSourceRequestSchema>;
+
+/** Saves a caption style as a reusable workspace template. */
+export const saveCaptionTemplateRequestSchema = z.object({
+  organizationId: z.uuid(),
+  name: z.string().trim().min(1, "Give the template a name").max(80),
+  style: captionStyleSchema,
+});
+export type SaveCaptionTemplateRequest = z.infer<typeof saveCaptionTemplateRequestSchema>;
+
+/** A template key: lowercase letters, digits and dashes (unique per workspace). */
+export function templateKey(name: string, suffix: string): string {
+  const slug = name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 50) || "template";
+  return `${slug}-${suffix.toLowerCase().replace(/[^a-z0-9]/g, "").slice(0, 8)}`;
+}

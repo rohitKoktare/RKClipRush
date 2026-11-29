@@ -67,7 +67,7 @@ def test_enqueue_and_read_status(client: TestClient) -> None:
 
 def test_unimplemented_job_types_are_rejected(client: TestClient) -> None:
     res = client.post(
-        "/jobs", json={"jobId": JOB, "type": "export_bundle", "idempotencyKey": "k"}, headers=AUTH
+        "/jobs", json={"jobId": JOB, "type": "ai_analysis", "idempotencyKey": "k"}, headers=AUTH
     )
     assert res.status_code == 501
 

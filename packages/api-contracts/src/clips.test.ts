@@ -4,6 +4,8 @@ import {
   captionStyleSchema,
   createClipRequestSchema,
   registerSourceRequestSchema,
+  saveCaptionTemplateRequestSchema,
+  templateKey,
   updateClipRequestSchema,
 } from "./clips";
 
@@ -130,5 +132,21 @@ describe("caption voiceover flag", () => {
     const base = { start: 0, end: 2, text: "Best moments of GTA 6", words: [] };
     expect(captionSegmentSchema.parse(base).voiced).toBe(false);
     expect(captionSegmentSchema.parse({ ...base, voiced: true }).voiced).toBe(true);
+  });
+});
+
+describe("caption templates", () => {
+  it("validates a template request", () => {
+    const ok = { organizationId: ID, name: "My hype style", style };
+    expect(saveCaptionTemplateRequestSchema.safeParse(ok).success).toBe(true);
+    expect(saveCaptionTemplateRequestSchema.safeParse({ ...ok, name: "  " }).success).toBe(false);
+    expect(saveCaptionTemplateRequestSchema.safeParse({ ...ok, style: { ...style, fontSize: 900 } }).success).toBe(false);
+  });
+
+  it("makes keys the database accepts", () => {
+    expect(templateKey("My Hype Style!", "a1B2c3")).toBe("my-hype-style-a1b2c3");
+    expect(templateKey("???", "x9")).toBe("template-x9");
+    expect(templateKey("a".repeat(100), "abcd").length).toBeLessThanOrEqual(60);
+    expect(templateKey("Neon Karaoke 2", "zz")).toMatch(/^[a-z0-9-]{1,60}$/);
   });
 });

@@ -67,6 +67,10 @@ class Repository(Protocol):
     def get_caption_template_style(self, template_id: str) -> dict[str, Any] | None: ...
     def get_audio_track(self, track_id: str) -> dict[str, Any] | None: ...
     def count_jobs_since(self, organization_id: str, job_type: str, since_iso: str) -> int: ...
+    def get_export(self, export_id: str) -> dict[str, Any] | None: ...
+    def update_export(self, export_id: str, fields: dict[str, Any]) -> None: ...
+    def list_export_clips(self, export_id: str) -> list[dict[str, Any]]: ...
+    def list_expired_exports(self, organization_id: str, now_iso: str) -> list[dict[str, Any]]: ...
     def list_captions(self, clip_id: str) -> list[dict[str, Any]]: ...
     def replace_captions(self, clip_id: str, rows: list[dict[str, Any]]) -> None: ...
 
@@ -322,6 +326,43 @@ class SupabaseRepository:
                 "id": f"eq.{track_id}",
             },
         )
+
+    def get_export(self, export_id: str) -> dict[str, Any] | None:
+        return self._select_one(
+            "exports",
+            {"select": "id,organization_id,project_id,status,storage_path", "id": f"eq.{export_id}"},
+        )
+
+    def update_export(self, export_id: str, fields: dict[str, Any]) -> None:
+        self._request(
+            "PATCH", "exports", params={"id": f"eq.{export_id}"}, json=fields, prefer="return=minimal"
+        )
+
+    def list_export_clips(self, export_id: str) -> list[dict[str, Any]]:
+        """The export's shorts in the order they were added."""
+        rows = self._request(
+            "GET",
+            "export_items",
+            params={
+                "select": "created_at,clips(id,organization_id,title,status,storage_path)",
+                "export_id": f"eq.{export_id}",
+                "order": "created_at.asc,id.asc",
+            },
+        )
+        return [r["clips"] for r in rows or [] if r.get("clips")]
+
+    def list_expired_exports(self, organization_id: str, now_iso: str) -> list[dict[str, Any]]:
+        rows = self._request(
+            "GET",
+            "exports",
+            params={
+                "select": "id,storage_path",
+                "organization_id": f"eq.{organization_id}",
+                "status": "eq.ready",
+                "expires_at": f"lt.{now_iso}",
+            },
+        )
+        return list(rows or [])
 
     def count_jobs_since(self, organization_id: str, job_type: str, since_iso: str) -> int:
         rows = self._request(

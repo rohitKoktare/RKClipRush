@@ -56,7 +56,7 @@ def test_reconcile_is_idempotent(queue: RedisJobQueue, tmp_path: Path) -> None:
 
 
 def test_reconcile_skips_types_without_handlers(queue: RedisJobQueue, tmp_path: Path) -> None:
-    repo = FakeRepo(queued_jobs=[row(type="export_bundle"), row(id="x", type="not_a_type")])
+    repo = FakeRepo(queued_jobs=[row(type="ai_analysis"), row(id="x", type="not_a_type")])
     assert runner(queue, repo, tmp_path).reconcile() == 0
 
 

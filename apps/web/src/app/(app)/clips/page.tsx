@@ -1,16 +1,17 @@
 import { Suspense } from "react";
 import type { Metadata } from "next";
 import Link from "next/link";
-import { DownloadIcon } from "lucide-react";
+import { AutoRefresh } from "@/components/auto-refresh";
 import { CaptionPreview } from "@/components/captions/caption-preview";
+import { ExportPanel } from "@/components/clips/export-panel";
 import { MockDataBanner } from "@/components/mock-data-banner";
 import { PageHeader } from "@/components/page-header";
 import { StatusBadge } from "@/components/status-badge";
-import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { CAPTION_PRESETS, getCaptionPreset } from "@/lib/captions/presets";
 import { signedStorageUrl } from "@/lib/data/clips";
+import { listExports } from "@/lib/data/exports";
 import { listClips } from "@/lib/data/pipeline";
 import { formatTimestamp } from "@/lib/format";
 import { CLIP_STATUS_META } from "@/lib/labels";
@@ -22,13 +23,7 @@ export default function ClipsPage() {
     <>
       <PageHeader
         title="Generated clips"
-        description="Vertical 1080×1920 Shorts created from approved highlights."
-        actions={
-          <Button disabled title="Batch ZIP export arrives with Module G">
-            <DownloadIcon data-icon="inline-start" />
-            Export all (ZIP)
-          </Button>
-        }
+        description="Vertical 1080×1920 Shorts created from your highlights. Download them one by one or as a ZIP."
       />
       <Suspense fallback={<Skeleton className="h-96 rounded-xl" />}>
         <ClipsGrid />
@@ -40,12 +35,24 @@ export default function ClipsPage() {
 async function ClipsGrid() {
   const { source, data: clips } = await listClips();
   // Rendered shorts show their real thumbnail (short-lived signed URL); the rest show a style preview.
-  const thumbnails = await Promise.all(
-    clips.map((c) => (c.status === "rendered" ? signedStorageUrl("clip-renders", c.thumbnailPath ?? null) : null)),
-  );
+  const [thumbnails, exports] = await Promise.all([
+    Promise.all(
+      clips.map((c) => (c.status === "rendered" ? signedStorageUrl("clip-renders", c.thumbnailPath ?? null) : null)),
+    ),
+    listExports(),
+  ]);
+  const building = exports.some((e) => e.status === "queued" || e.status === "processing");
   return (
     <>
       {source === "mock" ? <MockDataBanner /> : null}
+      <AutoRefresh active={source !== "mock" && building} />
+      <ExportPanel
+        clips={clips
+          .filter((c) => c.status === "rendered")
+          .map((c) => ({ id: c.id, title: c.title, targetDuration: c.targetDuration }))}
+        exports={exports}
+        disabledReason={source === "mock" ? "Not available in demo mode." : undefined}
+      />
       {clips.length === 0 ? (
         <Card>
           <CardContent className="py-12 text-center text-sm text-muted-foreground">
