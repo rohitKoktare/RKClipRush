@@ -52,7 +52,8 @@ async function Highlights({ params }: { params: PageProps<"/projects/[projectId]
         ? "Not available in demo mode."
         : readySource
           ? undefined
-          : "Upload and process a source video first (project Overview).",
+          : "You need a video file first.",
+    uploadHref: source === "mock" || readySource ? undefined : `/projects/${project.id}`,
   };
   const discoveryRunning = jobs.some(
     (j) => j.type === "public_discovery" && (j.status === "queued" || j.status === "running"),
@@ -183,6 +184,7 @@ async function Highlights({ params }: { params: PageProps<"/projects/[projectId]
                           candidateId={candidate.id}
                           title={candidate.title}
                           disabledReason={shorts.disabledReason}
+                          uploadHref={shorts.uploadHref}
                         />
                         {clip ? (
                           <Button size="sm" variant="outline" asChild>

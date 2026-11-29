@@ -30,7 +30,7 @@ export function DiscoveryList({
   /** False for sample data, whose video IDs are fake. */
   linkToYouTube: boolean;
   /** Where "Create short" sends the moment: the project's ready source video. */
-  shorts: { projectId: string; sourceVideoId: string | null; disabledReason?: string };
+  shorts: { projectId: string; sourceVideoId: string | null; disabledReason?: string; uploadHref?: string };
 }) {
   const ranked = [...candidates].sort((a, b) => (b.finalScore ?? -1) - (a.finalScore ?? -1));
 
@@ -100,6 +100,7 @@ export function DiscoveryList({
                       candidateId={c.id}
                       title={c.title}
                       disabledReason={shorts.disabledReason}
+                      uploadHref={shorts.uploadHref}
                     />
                     {linkToYouTube && videoId ? (
                       <a
