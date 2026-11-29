@@ -468,3 +468,44 @@ def test_storage_streams_downloads_to_disk(tmp_path: Path) -> None:
     dest = tmp_path / "p.mp4"
     storage.download("b", "p.mp4", dest)
     assert dest.stat().st_size == 3_000_000
+
+
+def test_parse_probe_ignores_cover_art_streams() -> None:
+    """A video with an attached cover image (listed as a PNG 'video') must report the real video."""
+    info = media.parse_probe(
+        {
+            "streams": [
+                {
+                    "codec_type": "video",
+                    "codec_name": "png",
+                    "width": 1280,
+                    "height": 720,
+                    "disposition": {"attached_pic": 1},
+                },
+                {
+                    "codec_type": "video",
+                    "codec_name": "vp9",
+                    "width": 1920,
+                    "height": 1080,
+                    "avg_frame_rate": "30/1",
+                },
+                {"codec_type": "audio", "codec_name": "aac"},
+            ],
+            "format": {"duration": "1127.9"},
+        }
+    )
+    assert (info.width, info.height, info.video_codec, info.audio_codec) == (1920, 1080, "vp9", "aac")
+    only_art = media.parse_probe(
+        {
+            "streams": [
+                {
+                    "codec_type": "video",
+                    "codec_name": "png",
+                    "width": 8,
+                    "height": 8,
+                    "disposition": {"attached_pic": 1},
+                }
+            ]
+        }
+    )
+    assert only_art.video_codec == "png"  # nothing better to report; the job still fails on duration

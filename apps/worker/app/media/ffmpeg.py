@@ -83,7 +83,10 @@ def _fps(rate: str | None) -> float | None:
 
 def parse_probe(data: Mapping[str, Any]) -> MediaInfo:
     streams = data.get("streams") or []
-    video = next((s for s in streams if s.get("codec_type") == "video"), None)
+    videos = [s for s in streams if s.get("codec_type") == "video"]
+    # Cover art (an attached picture, often a PNG/JPEG) is listed as a video stream; skip it.
+    real = [s for s in videos if not (s.get("disposition") or {}).get("attached_pic")]
+    video = (real or videos or [None])[0]
     audio = next((s for s in streams if s.get("codec_type") == "audio"), None)
     raw_duration = (data.get("format") or {}).get("duration") or (video or {}).get("duration")
     try:

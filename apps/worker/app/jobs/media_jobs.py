@@ -81,7 +81,7 @@ def _clip_window(clip: dict[str, Any], source: dict[str, Any]) -> tuple[float, f
 # -- media_extract -----------------------------------------------------------------
 def media_extract(ctx: JobContext) -> dict[str, Any]:
     repo = ctx.deps.require_repo()
-    storage = ctx.deps.require_storage()
+    ctx.deps.require_storage()  # fail early if storage is not configured
     _ffmpeg, ffprobe = ctx.deps.require_ffmpeg()
     source_id = _payload_id(ctx, "sourceVideoId")
 
@@ -93,8 +93,9 @@ def media_extract(ctx: JobContext) -> dict[str, Any]:
 
     try:
         ctx.progress(30, "Reading the file")
-        url = storage.signed_url(source["storage_bucket"], source["storage_path"], SOURCE_URL_SECONDS)
-        info = media.probe(ffprobe, url)
+        # Probe the local cached copy (fetched once, reused by every short). Probing over HTTP
+        # timed out on 250 MB+ files and sometimes found no streams at all.
+        info = media.probe(ffprobe, _source_input(ctx, source))
         if not info.has_video or info.duration_seconds <= 0:
             raise PermanentJobError("This file has no video stream.", code="no_video_stream")
     except RetryableJobError:
