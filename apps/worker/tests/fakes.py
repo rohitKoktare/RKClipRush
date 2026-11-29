@@ -45,6 +45,10 @@ class FakeRepo:
     clips: dict[str, dict[str, Any]] = field(default_factory=dict)
     templates: dict[str, dict[str, Any]] = field(default_factory=dict)
     captions: dict[str, list[dict[str, Any]]] = field(default_factory=dict)
+    audio_tracks: dict[str, dict[str, Any]] = field(default_factory=dict)
+
+    def get_audio_track(self, track_id: str) -> dict[str, Any] | None:
+        return self.audio_tracks.get(track_id)
 
     def get_project(self, project_id: str) -> dict[str, Any] | None:
         return self.projects.get(project_id)

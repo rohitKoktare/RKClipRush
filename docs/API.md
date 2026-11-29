@@ -38,6 +38,9 @@ Response of `/api/health` (schema: `webHealthResponseSchema`):
 | `startProjectJob` also accepts `targetId` | source video id (`media_extract`) or clip id (`caption_generate`, `clip_render`) | Checks the target belongs to the project and that the clip's source is ready. |
 | `updateClip` (`clips/[clipId]/actions.ts`) | `updateClipRequestSchema`: title, start/end (≤ 60 s span), target duration, template, caption style, crop `{ mode: fill or fit, centerX }` | Saves the editor state. |
 | `saveCaptions` (same file) | `saveCaptionsRequestSchema`: segments with word timings | Replaces the clip's captions. |
+| `updateClip` `audio` field | `audioSettingsSchema`: `originalVolume`, `music` (`trackId`, `startAt`, `volume`, `fadeOut`) or null, `voiceover` (`enabled`, `voice`, `speed`, `volume`, `duck`) | Saved to `clips.audio`. A music track must belong to the clip's workspace and start before the song ends. |
+| `registerAudioTrack` (`projects/[projectId]/actions.ts`) | `registerAudioTrackRequestSchema`: title, path, audio MIME type, size (≤ 100 MiB), length (≤ 1 h), `rightsBasis`, `rightsConfirmed: true` | Adds a file the browser uploaded to `audio-tracks` (path must be `{org}/audio/…`) to the workspace's music library. |
+| `deleteAudioTrack` (same file) | track id | Deletes the track and its file. Shorts that used it render without music. |
 | `disconnectYouTubeChannel` (`app/(app)/settings/actions.ts`) | connection id (UUID) | Verifies membership via RLS, then asks the worker to revoke and delete the token. |
 
 `createProject` also queues a `metadata_fetch` job right after creating the project.
@@ -132,7 +135,7 @@ Request (`connectYouTubeRequestSchema` / `ConnectYouTubeRequest`):
 | `public_discovery` | ✅ | `{"projectId"}` | Any public video. Reads metadata and the description (chapters), then up to `DISCOVERY_MAX_COMMENT_PAGES` pages of public comments (1 quota unit each, 100 comments per page). Extracts timestamps, clusters mentions within `DISCOVERY_WINDOW_SECONDS`, scores each moment and replaces this project's `comment_timestamps` candidates (idempotent). Comments disabled → succeeds with `available: false`. Result: counts of comments, mentions, chapters and candidates. |
 | `media_extract` | ✅ | `{"projectId","sourceVideoId"}` | ffprobe over a signed URL. Marks the source `ready` with duration, size, fps and codecs (or `failed` with the reason). Moves a project from `awaiting_source` to `ready_for_review`. |
 | `caption_generate` | ✅ | `{"projectId","clipId"}` | Extracts the clip's audio, runs faster-whisper with word timestamps, replaces the clip's `captions` (times relative to the clip start). No speech found is a success with zero segments. |
-| `clip_render` | ✅ | `{"projectId","clipId"}` | Renders a 1080×1920 H.264/AAC MP4 with burned-in captions to the `clip-renders` bucket plus a thumbnail, and marks the clip `rendered` (or `failed` with the reason). |
+| `clip_render` | ✅ | `{"projectId","clipId"}` | Renders a 1080×1920 H.264/AAC MP4 with burned-in captions to the `clip-renders` bucket plus a thumbnail, and marks the clip `rendered` (or `failed` with the reason). Mixes the audio from `clips.audio` (game audio, music, voiceover). The result includes `music`, `musicMissing` (the track was deleted, so it rendered without music), `voiceoverLines`, `voiceoverSpedUp` and `voiceoverTrimmed`. |
 | `ai_analysis`, `highlight_scoring`, `export_bundle` | — | | Planned. Rejected with 501. |
 
 Error codes users may see: `not_configured`, `project_not_found`, `no_youtube_link`, `youtube_video_unavailable`, `metadata_missing`, `video_not_ready`, `not_own_channel`, `youtube_reauth_required`, `token_decrypt_failed`, `google_api_error`. These are retried automatically: `google_api_retry`, `db_unavailable`.

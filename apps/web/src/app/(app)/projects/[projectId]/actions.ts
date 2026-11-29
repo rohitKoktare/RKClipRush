@@ -2,12 +2,15 @@
 
 import {
   createClipRequestSchema,
+  registerAudioTrackRequestSchema,
   registerSourceRequestSchema,
   startProjectJobRequestSchema,
   type CreateClipRequest,
+  type RegisterAudioTrackRequest,
   type RegisterSourceRequest,
   type StartProjectJobRequest,
 } from "@cliprush/api-contracts";
+import { z } from "zod";
 import { CLIP_DURATIONS } from "@cliprush/shared-types";
 import { formatTimestamp } from "@/lib/format";
 import { startJob, type StartJobResult } from "@/lib/jobs/start-job";
@@ -213,4 +216,65 @@ export async function createClip(input: CreateClipRequest): Promise<CreateClipRe
     return { ok: false, error: "Could not create the short. Please try again." };
   }
   return { ok: true, clipId: (data as { id: string }).id };
+}
+
+export type RegisterAudioTrackResult = { ok: true; trackId: string } | { ok: false; error: string };
+
+/**
+ * Adds a music file the browser already uploaded to the audio-tracks bucket to the workspace's
+ * library. The user attests that they may use it (most commercial songs need a licence).
+ */
+export async function registerAudioTrack(input: RegisterAudioTrackRequest): Promise<RegisterAudioTrackResult> {
+  const parsed = registerAudioTrackRequestSchema.safeParse(input);
+  if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.message ?? "Invalid request." };
+  const v = parsed.data;
+
+  const auth = await authorise();
+  if (!auth.ok) return auth;
+  const { supabase, userId } = auth;
+  const project = await loadProject(supabase, v.projectId);
+  if (!project) return { ok: false, error: "Project not found." };
+  if (!v.storagePath.startsWith(`${project.organization_id}/audio/`)) {
+    return { ok: false, error: "The upload is not in this workspace's music folder." };
+  }
+
+  const { data, error } = await supabase
+    .from("audio_tracks")
+    .insert({
+      organization_id: project.organization_id,
+      uploaded_by: userId,
+      title: v.title,
+      storage_path: v.storagePath,
+      mime_type: v.mimeType,
+      size_bytes: v.sizeBytes,
+      duration_seconds: Math.round(v.durationSeconds * 1000) / 1000,
+      rights_basis: v.rightsBasis,
+      rights_attested_by: userId,
+    })
+    .select("id")
+    .single();
+  if (error || !data) {
+    console.error("registerAudioTrack failed", error);
+    return { ok: false, error: "Could not save the music. Please try again." };
+  }
+  return { ok: true, trackId: (data as { id: string }).id };
+}
+
+/** Removes a music track from the library and storage. Shorts that used it render without music. */
+export async function deleteAudioTrack(trackId: string): Promise<{ ok: true } | { ok: false; error: string }> {
+  if (!z.uuid().safeParse(trackId).success) return { ok: false, error: "Invalid request." };
+  const auth = await authorise();
+  if (!auth.ok) return auth;
+  const { supabase } = auth;
+  // RLS: only returns (and deletes) tracks in the user's organizations.
+  const { data } = await supabase.from("audio_tracks").select("storage_path").eq("id", trackId).maybeSingle();
+  if (!data) return { ok: false, error: "Music not found." };
+  const { error } = await supabase.from("audio_tracks").delete().eq("id", trackId);
+  if (error) {
+    console.error("deleteAudioTrack failed", error);
+    return { ok: false, error: "Could not delete the music." };
+  }
+  const removed = await supabase.storage.from("audio-tracks").remove([(data as { storage_path: string }).storage_path]);
+  if (removed.error) console.warn("audio file left in storage", removed.error.message);
+  return { ok: true };
 }

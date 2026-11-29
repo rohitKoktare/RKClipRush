@@ -90,6 +90,7 @@ Full command list, including linting the worker and verifying migrations, is in 
 - **Create a short** from any discovered moment or detected highlight, or trim your own range (3 to 60 s; 15/30/45/60 s targets).
 - **Framing for 9:16:** *Fill* crops a 9:16 window you can slide left or right; *Fit* keeps the whole frame over a blurred copy of itself.
 - **Captions** from the speech in your video using open-source Whisper (no API key), with word-level timing. Render adds them automatically if there are none. Footage with no speech (music or game sounds only) gets no automatic captions, so you can add your own with **Add caption**. Edit the text and timing, pick one of three presets (Bold Pop, Clean Subtitle, Neon Karaoke) and adjust size, position, colours, outline, words per line and animation (plain, pop-in, karaoke).
+- **Audio mix**: turn the game audio down or mute it, add background music from your own uploads (choose which part of the song plays, volume, fade-out, previewed in sync with the video), and have a voice read your captions aloud with open-source Piper (no API key; four English voices licensed for commercial use). Game audio and music dip automatically while the voice speaks.
 - **Live preview** plays the real video with the captions drawn at the render's size and position.
 - **Render** with FFmpeg to 1080×1920 H.264 + AAC MP4 (30 or 60 fps depending on the source), with a thumbnail, then **download** it.
 

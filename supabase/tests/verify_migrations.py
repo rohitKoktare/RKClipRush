@@ -277,6 +277,34 @@ def run_checks(uri: str) -> None:
 
         check("storage policies scope objects to the member's org folder", storage)
 
+        def audio_tracks() -> None:
+            as_user(conn, user_a)
+            insert = (
+                "insert into audio_tracks (organization_id, uploaded_by, title, storage_path, duration_seconds, "
+                "rights_basis, rights_attested_by) values (%s, %s, 'Song', %s, %s, 'licensed', %s) returning id"
+            )
+            expect_error(conn, insert, (org_a, user_a, f"{org_b}/audio/s.mp3", 120, user_a))  # other org's folder
+            expect_error(conn, insert, (org_b, user_a, f"{org_b}/audio/s.mp3", 120, user_a))  # not a member
+            expect_error(conn, insert, (org_a, user_a, f"{org_a}/audio/s.mp3", 0, user_a), errors.CheckViolation)
+            track = conn.execute(insert, (org_a, user_a, f"{org_a}/audio/s.mp3", 120, user_a)).fetchone()[0]
+            conn.execute(
+                "insert into storage.objects (bucket_id, name) values ('audio-tracks', %s)", (f"{org_a}/audio/s.mp3",)
+            )
+            expect_error(
+                conn,
+                "insert into storage.objects (bucket_id, name) values ('audio-tracks', %s)",
+                (f"{org_b}/audio/s.mp3",),
+            )
+            as_user(conn, user_b)
+            n = conn.execute("select count(*) from audio_tracks").fetchone()[0]
+            assert n == 0, f"bob sees {n} of alice's tracks"
+            deleted = conn.execute("delete from audio_tracks where id = %s returning id", (track,)).fetchall()
+            assert deleted == [], "bob deleted alice's track"
+            as_user(conn, user_a)
+            assert conn.execute("delete from audio_tracks where id = %s returning id", (track,)).fetchall()
+
+        check("audio tracks: org-scoped, attested, folder-checked, other orgs cannot see or delete", audio_tracks)
+
         def scores() -> None:
             as_admin(conn)
             cand = conn.execute(
@@ -320,13 +348,17 @@ def run_checks(uri: str) -> None:
                 "values (%s, %s, %s, 'x', 0, 30, 30, 'rendered')",
                 (org_a, project_a["id"], user_a),
             )
-            conn.execute(
+            clip = conn.execute(
                 "insert into clips (organization_id, project_id, created_by, title, start_seconds, end_seconds, target_duration) "
-                "values (%s, %s, %s, 'x', 0, 30, 30)",
+                "values (%s, %s, %s, 'x', 0, 30, 30) returning id",
                 (org_a, project_a["id"], user_a),
+            ).fetchone()[0]
+            conn.execute(
+                "update clips set audio = '{\"originalVolume\": 0.5}'::jsonb where id = %s", (clip,)
             )
+            assert conn.execute("select audio->>'originalVolume' from clips where id = %s", (clip,)).fetchone()[0] == "0.5"
 
-        check("clips: only 15/30/45/60 s targets; users cannot mark clips rendered", clip_rules)
+        check("clips: only 15/30/45/60 s targets; users cannot mark clips rendered; audio is editable", clip_rules)
 
         def updated_at() -> None:
             as_admin(conn)

@@ -53,6 +53,8 @@ class Settings(BaseSettings):
         default=Path(tempfile.gettempdir()) / "cliprush-sources", alias="SOURCE_CACHE_DIR"
     )
     source_cache_max_gb: float = Field(default=30.0, gt=0, alias="SOURCE_CACHE_MAX_GB")
+    # Piper voice models for voiceovers (~60 MB each), downloaded on first use.
+    voices_dir: Path = Field(default=Path(tempfile.gettempdir()) / "cliprush-voices", alias="VOICES_DIR")
 
     # Public Video Discovery: comment pages to read (100 comments and 1 quota unit each)
     # and the window within which timestamps count as the same moment.

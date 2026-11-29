@@ -1,8 +1,6 @@
 from __future__ import annotations
 
 import json
-import os
-import shutil
 import subprocess
 from pathlib import Path
 from typing import Any
@@ -21,10 +19,9 @@ from app.media import ffmpeg as media
 from app.queue.redis_queue import JobRecord
 from app.storage import SupabaseStorage
 
+from .conftest import FFMPEG, FFPROBE
 from .fakes import FakeRepo
 
-FFMPEG = os.environ.get("CLIPRUSH_TEST_FFMPEG") or shutil.which("ffmpeg")
-FFPROBE = os.environ.get("CLIPRUSH_TEST_FFPROBE") or shutil.which("ffprobe")
 needs_ffmpeg = pytest.mark.skipif(not (FFMPEG and FFPROBE), reason="ffmpeg/ffprobe not installed")
 
 ORG, PROJECT, SRC, CLIP, TPL = "org-1", "proj-1", "src-1", "clip-1", "tpl-1"
@@ -155,56 +152,22 @@ def test_storage_error_mapping_and_upload(tmp_path: Path) -> None:
 
 
 # -- real ffmpeg -------------------------------------------------------------------
-@pytest.fixture(scope="session")
-def source_mp4(tmp_path_factory: pytest.TempPathFactory) -> Path:
-    if not FFMPEG:
-        pytest.skip("ffmpeg not installed")
-    path = tmp_path_factory.mktemp("media") / "source.mp4"
-    subprocess.run(  # noqa: S603
-        [
-            FFMPEG,
-            "-v",
-            "error",
-            "-f",
-            "lavfi",
-            "-i",
-            "testsrc2=size=1280x720:rate=30:duration=6",
-            "-f",
-            "lavfi",
-            "-i",
-            "sine=frequency=440:duration=6",
-            "-c:v",
-            "libx264",
-            "-preset",
-            "ultrafast",
-            "-pix_fmt",
-            "yuv420p",
-            "-c:a",
-            "aac",
-            "-shortest",
-            "-y",
-            str(path),
-        ],
-        check=True,
-    )
-    return path
-
-
 class LocalStorage:
     """Serves the test file as the 'signed URL' and records uploads."""
 
-    def __init__(self, source: Path) -> None:
+    def __init__(self, source: Path, files: dict[str, Path] | None = None) -> None:
         self.source = source
+        self.files = files or {}  # other stored files by path, e.g. music
         self.uploads: dict[str, bytes] = {}
 
     def signed_url(self, bucket: str, path: str, expires_seconds: int = 3600) -> str:
-        return str(self.source)
+        return str(self.files.get(path, self.source))
 
     def upload(self, bucket: str, path: str, file: Path, content_type: str | None = None) -> None:
         self.uploads[f"{bucket}/{path}"] = file.read_bytes()
 
     def download(self, bucket: str, path: str, dest: Path) -> None:
-        dest.write_bytes(self.source.read_bytes())
+        dest.write_bytes(self.files.get(path, self.source).read_bytes())
 
 
 class FakeTranscriber:
@@ -246,6 +209,7 @@ def make_repo(**clip_overrides: Any) -> FakeRepo:
                 "status": "uploaded",
                 "storage_bucket": "source-videos",
                 "storage_path": "o/p/v.mp4",
+                "audio_codec": "aac",
             }
         },
         clips={

@@ -5,6 +5,7 @@ import {
   JOB_STATUSES,
   JOB_TYPES,
   SOURCE_VIDEO_STATUSES,
+  type AudioTrack,
   type CaptionSegment,
   type ClipDetail,
   type ProcessingJob,
@@ -89,6 +90,7 @@ const clipSchema = z.object({
   caption_template_id: z.string().nullable(),
   caption_style: z.record(z.string(), z.unknown()).catch({}),
   crop: cropSchema,
+  audio: z.record(z.string(), z.unknown()).catch({}),
   storage_path: z.string().nullable(),
   thumbnail_path: z.string().nullable(),
   error_message: z.string().nullable(),
@@ -98,7 +100,7 @@ const clipSchema = z.object({
 });
 
 const CLIP_DETAIL_COLUMNS =
-  "id, project_id, candidate_id, source_video_id, title, start_seconds, end_seconds, target_duration, status, caption_template_id, caption_style, crop, storage_path, thumbnail_path, error_message, output_fps, created_at, caption_templates(key)";
+  "id, project_id, candidate_id, source_video_id, title, start_seconds, end_seconds, target_duration, status, caption_template_id, caption_style, crop, audio, storage_path, thumbnail_path, error_message, output_fps, created_at, caption_templates(key)";
 
 export async function getClipDetail(clipId: string): Promise<Sourced<ClipDetail | null>> {
   const supabase = await createSupabaseServerClient();
@@ -113,6 +115,7 @@ export async function getClipDetail(clipId: string): Promise<Sourced<ClipDetail 
             captionTemplateId: null,
             captionStyle: {},
             crop: { mode: "fill", centerX: 0.5 },
+            audio: {},
             storagePath: null,
             errorMessage: null,
             outputFps: null,
@@ -143,6 +146,7 @@ export async function getClipDetail(clipId: string): Promise<Sourced<ClipDetail 
       captionTemplateId: r.caption_template_id,
       captionStyle: r.caption_style,
       crop: r.crop,
+      audio: r.audio,
       storagePath: r.storage_path,
       errorMessage: r.error_message,
       outputFps: r.output_fps,
@@ -247,7 +251,7 @@ export async function listClipJobs(clipId: string): Promise<ProcessingJob[]> {
  * `download` makes the browser save the file under that name instead of playing it.
  */
 export async function signedStorageUrl(
-  bucket: "source-videos" | "clip-renders",
+  bucket: "source-videos" | "clip-renders" | "audio-tracks",
   path: string | null,
   seconds = 3600,
   download?: string,
@@ -259,4 +263,46 @@ export async function signedStorageUrl(
     .from(bucket)
     .createSignedUrl(path, seconds, download ? { download } : undefined);
   return error || !data ? null : data.signedUrl;
+}
+
+const audioTrackSchema = z.object({
+  id: z.string(),
+  title: z.string(),
+  storage_path: z.string(),
+  duration_seconds: num,
+  size_bytes: num.nullable(),
+  created_at: z.string(),
+});
+
+export interface AudioTrackWithUrl extends AudioTrack {
+  /** Short-lived signed URL, for the editor's preview. */
+  url: string | null;
+}
+
+/** The workspace's music library, newest first, each with a signed URL for previewing. */
+export async function listAudioTracks(organizationId: string): Promise<AudioTrackWithUrl[]> {
+  const supabase = await createSupabaseServerClient();
+  if (!supabase) return [];
+  const { data, error } = await supabase
+    .from("audio_tracks")
+    .select("id, title, storage_path, duration_seconds, size_bytes, created_at")
+    .eq("organization_id", organizationId)
+    .order("created_at", { ascending: false })
+    .limit(100);
+  if (error) throw new Error(`Failed to load music: ${error.message}`);
+  const rows = (data ?? []).map((raw) => audioTrackSchema.parse(raw));
+  if (rows.length === 0) return [];
+  const { data: signed } = await supabase.storage.from("audio-tracks").createSignedUrls(
+    rows.map((r) => r.storage_path),
+    3600,
+  );
+  const urls = new Map((signed ?? []).map((s) => [s.path, s.signedUrl]));
+  return rows.map((r) => ({
+    id: r.id,
+    title: r.title,
+    durationSeconds: r.duration_seconds,
+    sizeBytes: r.size_bytes,
+    createdAt: r.created_at,
+    url: urls.get(r.storage_path) ?? null,
+  }));
 }

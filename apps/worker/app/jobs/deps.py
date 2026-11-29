@@ -16,6 +16,7 @@ from app.config import Settings
 from app.jobs.errors import PermanentJobError
 from app.media.cache import SourceCache
 from app.media.ffmpeg import detect_media_tools
+from app.media.voice import PiperSpeaker, Speaker
 from app.security.token_cipher import TokenCipher
 from app.storage import Storage, SupabaseStorage
 from app.supabase_repo import Repository, SupabaseRepository
@@ -41,6 +42,7 @@ class Deps:
     storage: Storage | None = None
     source_cache: SourceCache | None = None
     transcriber: Transcriber | None = None
+    speaker: Speaker | None = None
     today: Callable[[], date] = field(default=_utc_today)
 
     def require_repo(self) -> Repository:
@@ -69,6 +71,11 @@ class Deps:
         if self.transcriber is None:
             raise _not_configured("Transcription", "faster-whisper")
         return self.transcriber
+
+    def require_speaker(self) -> Speaker:
+        if self.speaker is None:
+            raise _not_configured("Voiceover", "piper-tts")
+        return self.speaker
 
     def require_ffmpeg(self) -> tuple[str, str]:
         """Paths of ffmpeg and ffprobe, or a clear error if either is missing."""
@@ -123,4 +130,5 @@ def build_deps(settings: Settings) -> Deps:
         storage=storage,
         source_cache=SourceCache(settings.source_cache_dir, int(settings.source_cache_max_gb * 1024**3)),
         transcriber=FasterWhisperTranscriber(settings.whisper_model),
+        speaker=PiperSpeaker(settings.voices_dir),
     )

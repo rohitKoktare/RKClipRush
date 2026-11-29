@@ -20,6 +20,8 @@ dependencies = [
 [project.optional-dependencies]
 # Speech recognition for captions (open source, CPU). The Docker image installs it.
 transcribe = ["faster-whisper>=1.1"]
+# Text-to-speech for voiceovers (open source, CPU). The Docker image installs it.
+voice = ["piper-tts>=1.3", "numpy>=1.26"]
 dev = [
   "pytest>=8.3",
   "fakeredis>=2.26",

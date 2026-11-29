@@ -30,6 +30,11 @@ const clip = {
   captionTemplateId: ID,
   captionStyle: style,
   crop: { mode: "fill", centerX: 0.5 },
+  audio: {
+    originalVolume: 1,
+    music: null,
+    voiceover: { enabled: false, voice: "en_US-joe-medium", speed: 1, volume: 1, duck: true },
+  },
 } as const;
 
 describe("captionStyleSchema", () => {

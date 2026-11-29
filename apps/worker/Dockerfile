@@ -15,7 +15,7 @@ RUN apt-get update \
  && rm -rf /var/lib/apt/lists/*
 
 # Unprivileged user. Temp work happens in /tmp/cliprush. Whisper models are cached in /models
-# (a volume), so the speech model is downloaded once rather than on every container start.
+# (a volume), with Piper voices in /models/piper, so models download once rather than on every start.
 RUN useradd --create-home --uid 10001 worker \
  && mkdir -p /models /cache /tmp/cliprush \
  && chown worker:worker /models /cache /tmp/cliprush
@@ -23,12 +23,14 @@ WORKDIR /srv
 
 COPY pyproject.toml ./
 COPY app ./app
-# [transcribe] adds faster-whisper: open-source speech recognition that runs on CPU.
-RUN pip install ".[transcribe]"
+# [transcribe] adds faster-whisper (speech recognition) and [voice] adds Piper (text-to-speech).
+# Both are open source and run on CPU.
+RUN pip install ".[transcribe,voice]"
 
 USER worker
 ENV WORKER_TEMP_DIR=/tmp/cliprush \
     SOURCE_CACHE_DIR=/cache \
+    VOICES_DIR=/models/piper \
     HF_HOME=/models
 EXPOSE 8000
 

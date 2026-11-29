@@ -113,7 +113,7 @@ Retention needs a video that has been public for about 48 hours with enough view
 ## 5. Making shorts (FFmpeg, captions, uploads)
 
 1. **FFmpeg** (includes FFprobe). Windows: `winget install Gyan.FFmpeg`. macOS: `brew install ffmpeg`. Linux: `apt install ffmpeg`. Open a **new** terminal afterwards. If the worker still reports it missing (`GET :8000/ready`), set `FFMPEG_PATH` and `FFPROBE_PATH` in `apps/worker/.env`.
-2. **Speech recognition:** `cd apps/worker && .venv\Scripts\pip install -e ".[dev,transcribe]"`. The first caption job downloads the Whisper model (about 145 MB for `base`) from Hugging Face, then it works offline.
+2. **Speech recognition:** `cd apps/worker && .venv\Scripts\pip install -e ".[dev,transcribe,voice]"`. The first caption job downloads the Whisper model (about 145 MB for `base`) from Hugging Face, then it works offline. `voice` adds Piper for voiceovers; each voice (about 60 MB) downloads on first use.
 3. **Caption font:** the render uses libass. On Windows, copy a bold font into a folder (for example `apps/worker/.fonts/`, git-ignored) and set `CAPTION_FONTS_DIR` to it. The Docker image installs Inter instead.
 4. **Storage limits:** local Supabase accepts large files (`supabase/config.toml` sets 50 GiB). Hosted Free caps uploads at 50 MB.
 5. Restart the worker API and runner after changing `.env`.
@@ -152,6 +152,7 @@ Then: project → Overview → upload a video (tick the rights box) → wait for
 | `WHISPER_LANGUAGE` | auto-detect | Force the spoken language, for example `en` or `hi` |
 | `SOURCE_CACHE_DIR` | `<system temp>/cliprush-sources` | Where uploaded sources are cached for fast clip jobs |
 | `SOURCE_CACHE_MAX_GB` | `30` | Cache size limit; least recently used files are evicted |
+| `VOICES_DIR` | `<system temp>/cliprush-voices` | Where Piper voices are downloaded (Docker: `/models/piper`) |
 | `WORKER_RECONCILE_INTERVAL_SECONDS` | `30` | Re-enqueue `processing_jobs` rows stuck in `queued` |
 | `YOUTUBE_API_KEY` | unset | YouTube Data API v3 key (metadata) |
 | `GOOGLE_OAUTH_CLIENT_ID` / `GOOGLE_OAUTH_CLIENT_SECRET` | unset | Channel connection, token refresh |
@@ -178,7 +179,7 @@ Generate a secret: `python -c "import secrets; print(secrets.token_urlsafe(48))"
 | Migrations + RLS on Postgres (no Docker) | `python -m venv .venv-db && .venv-db\Scripts\pip install -r supabase/tests/requirements.txt && .venv-db\Scripts\python supabase/tests/verify_migrations.py` |
 | Migrations on the real Supabase stack | `npx supabase db reset` |
 
-Current baseline: 134 TS tests, 247 Python tests (with FFmpeg installed; some skip without it), 16 migration checks, clean ESLint/tsc/ruff/mypy (strict).
+Current baseline: 157 TS tests, 268 Python tests (with FFmpeg installed; some skip without it, and the real-voice test needs `CLIPRUSH_TEST_VOICES_DIR`), 17 migration checks, clean ESLint/tsc/ruff/mypy (strict).
 
 ## Conventions
 

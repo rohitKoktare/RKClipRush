@@ -6,7 +6,8 @@ of the file a clip needs is fetched.
 
   media_extract     payload {sourceVideoId}  ffprobe the upload, mark it ready
   caption_generate  payload {clipId}         speech -> word-timed captions
-  clip_render       payload {clipId}         1080x1920 H.264 MP4 with burned-in captions
+  clip_render       payload {clipId}         1080x1920 H.264 MP4 with burned-in captions,
+                                             mixed with optional music and a spoken voiceover
 """
 
 from __future__ import annotations
@@ -17,6 +18,8 @@ from app.captions.ass import Segment, Word, build_ass, merge_style
 from app.jobs.context import JobContext
 from app.jobs.errors import JobError, PermanentJobError, RetryableJobError
 from app.media import ffmpeg as media
+from app.media.audio import build_audio_mix, plan_voiceover, read_audio_settings
+from app.media.voice import write_wav
 
 MAX_CLIP_SECONDS = 61.0
 SOURCE_URL_SECONDS = 4 * 3600
@@ -41,23 +44,27 @@ def _ready_source(ctx: JobContext, clip: dict[str, Any]) -> dict[str, Any]:
     return source
 
 
-def _source_input(ctx: JobContext, source: dict[str, Any]) -> str:
-    """Where FFmpeg should read the source: a local cached copy, or a signed URL if it is too big to cache."""
+def _stored_input(ctx: JobContext, row: dict[str, Any], what: str) -> str:
+    """Where FFmpeg reads a stored file: a local cached copy, or a signed URL if too big to cache."""
     storage = ctx.deps.require_storage()
     cache = ctx.deps.source_cache
-    bucket, path = source["storage_bucket"], source["storage_path"]
+    bucket, path = row["storage_bucket"], row["storage_path"]
     if cache is not None:
-        size = int(source["size_bytes"]) if source.get("size_bytes") else None
+        size = int(row["size_bytes"]) if row.get("size_bytes") else None
         local = cache.ensure(
             storage,
             bucket,
             path,
             size,
-            on_fetch=lambda: ctx.progress(4, "Fetching the video (first time only)"),
+            on_fetch=lambda: ctx.progress(4, f"Fetching the {what} (first time only)"),
         )
         if local is not None:
             return str(local)
     return storage.signed_url(bucket, path, SOURCE_URL_SECONDS)
+
+
+def _source_input(ctx: JobContext, source: dict[str, Any]) -> str:
+    return _stored_input(ctx, source, "video")
 
 
 def _clip_window(clip: dict[str, Any], source: dict[str, Any]) -> tuple[float, float]:
@@ -203,6 +210,67 @@ def _segments_from_rows(rows: list[dict[str, Any]]) -> list[Segment]:
     ]
 
 
+def _prepare_audio(
+    ctx: JobContext,
+    clip: dict[str, Any],
+    source: dict[str, Any],
+    segments: list[Segment],
+    duration: float,
+) -> tuple[str | None, list[list[str]], dict[str, Any]]:
+    """Music + voiceover for the render: (audio filter or None, extra ffmpeg inputs, result summary)."""
+    audio = read_audio_settings(clip.get("audio"))
+    summary: dict[str, Any] = {
+        "music": False,
+        "musicMissing": False,
+        "voiceoverLines": 0,
+        "voiceoverSpedUp": 0,
+        "voiceoverTrimmed": 0,
+    }
+
+    music_path = None
+    if audio.music is not None and audio.music.volume > 0:
+        track = ctx.deps.require_repo().get_audio_track(audio.music.track_id)
+        if track is None or track.get("organization_id") != clip["organization_id"]:
+            # Deleted from the library: the editor warns about this; render without music.
+            summary["musicMissing"] = True
+        else:
+            track_length = float(track.get("duration_seconds") or 0)
+            if track_length and audio.music.start_at >= track_length:
+                raise PermanentJobError("The music starts after the end of the song.", code="bad_music_range")
+            music_path = _stored_input(ctx, track, "music")
+            summary["music"] = True
+
+    voice_plan = None
+    if audio.voiceover.enabled and segments:
+        speaker = ctx.deps.require_speaker()
+        voice = audio.voiceover.voice
+        ctx.progress(6, "Recording the voiceover (first run downloads the voice)")
+        voice_plan = plan_voiceover(
+            segments, duration, audio.voiceover.speed, lambda text, scale: speaker.speak(text, voice, scale)
+        )
+    if voice_plan is not None:
+        write_wav(ctx.work_dir / "voice.wav", voice_plan.samples, voice_plan.rate)
+        summary["voiceoverLines"] = len(voice_plan.lines)
+        summary["voiceoverSpedUp"] = sum(1 for line in voice_plan.lines if line.sped_up)
+        summary["voiceoverTrimmed"] = sum(1 for line in voice_plan.lines if line.trimmed)
+
+    mix = build_audio_mix(
+        duration=duration,
+        source_has_audio=source.get("audio_codec") is not None,
+        original_volume=audio.original_volume,
+        music=audio.music if music_path else None,
+        voice_volume=audio.voiceover.volume if voice_plan is not None else None,
+        duck_intervals=voice_plan.intervals if voice_plan is not None and audio.voiceover.duck else (),
+    )
+    inputs: list[list[str]] = []
+    if mix.music_input is not None and music_path is not None and audio.music is not None:
+        seek = ["-ss", f"{audio.music.start_at:.3f}", "-t", f"{duration:.3f}"]
+        inputs.append([*media.input_args(music_path), *seek, "-i", music_path])
+    if mix.voice_input is not None:
+        inputs.append(["-i", "voice.wav"])
+    return mix.filter, inputs, summary
+
+
 def clip_render(ctx: JobContext) -> dict[str, Any]:
     repo = ctx.deps.require_repo()
     storage = ctx.deps.require_storage()
@@ -245,6 +313,7 @@ def clip_render(ctx: JobContext) -> dict[str, Any]:
         if segments:
             (ctx.work_dir / "captions.ass").write_text(build_ass(segments, style), encoding="utf-8")
             ass_name = "captions.ass"
+        audio_filter, extra_inputs, audio_summary = _prepare_audio(ctx, clip, source, segments, duration)
         video_filter = media.build_video_filter(
             mode=mode,
             width=int(width),
@@ -265,6 +334,8 @@ def clip_render(ctx: JobContext) -> dict[str, Any]:
             start=start,
             duration=duration,
             video_filter=video_filter,
+            audio_filter=audio_filter,
+            extra_inputs=extra_inputs,
             cwd=ctx.work_dir,
             on_progress=lambda f: ctx.progress(10 + int(f * 78), "Rendering 1080x1920"),
         )
@@ -302,4 +373,5 @@ def clip_render(ctx: JobContext) -> dict[str, Any]:
         "captionsGenerated": captions_generated,
         "mode": mode,
         "sizeBytes": out.stat().st_size,
+        **audio_summary,
     }

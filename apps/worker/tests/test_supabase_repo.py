@@ -82,3 +82,16 @@ def test_network_errors_are_retryable() -> None:
     repo, _ = repo_with(boom)
     with pytest.raises(RetryableJobError):
         repo.get_project("p")
+
+
+def test_render_reads_every_column_it_needs() -> None:
+    """The render uses these columns; a missing one silently drops a feature (it happened once with audio)."""
+    repo, seen = repo_with(lambda _r: httpx.Response(200, json=[]))
+    repo.get_clip("c1")
+    repo.get_source_video("s1")
+    repo.get_audio_track("t1")
+    clip_cols, source_cols, track_cols = (set(r.url.params["select"].split(",")) for r in seen)
+    assert {"audio", "caption_style", "crop", "caption_template_id", "start_seconds"} <= clip_cols
+    assert {"audio_codec", "size_bytes", "width", "height", "fps", "duration_seconds"} <= source_cols
+    assert {"organization_id", "storage_bucket", "storage_path", "duration_seconds"} <= track_cols
+    assert seen[2].url.path == "/rest/v1/audio_tracks"

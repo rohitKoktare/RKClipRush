@@ -101,6 +101,8 @@ user    ─► signed download URL (short-lived, RLS-checked)
 
 **Captions on render.** `clip_render` accepts `autoCaptions`: if the short has no captions it listens for speech first, so one click gives a captioned short. Footage with no speech (game sound and music only) correctly yields no captions; the editor says so and lets you add captions by hand (text, start and end), which render exactly like generated ones.
 
+**Audio.** Each short has an audio mix (`clips.audio`): game audio volume (0 mutes it), optional background music from the workspace's library (which part of the song, volume, fade-out) and an optional voiceover that reads each caption aloud with an open-source Piper voice (`app/media/voice.py`). The render mixes them in the same FFmpeg command (`app/media/audio.py`): the voice is placed at each caption's start, sped up by at most 35% (then cut) if it would run into the next caption, and the game audio and music are ducked to 25% while it speaks. A limiter catches peaks; a short with no audio at all is rendered without an audio track. Music files are cached like sources. See ADR 0011.
+
 **Captions** are generated as an ASS subtitle file (`app/captions/ass.py`) and burned in by FFmpeg's `subtitles` filter (libass). The style model is shared with the editor: sizes are pixels at 1080×1920, top and bottom anchors are 14% and 16% of the height, so the preview matches the render. Three animations: plain lines, word-by-word *pop* (only spoken words are shown, so the line stays centred), and *karaoke* sweep. All caption text is untrusted: override blocks, braces, backslashes and line breaks are stripped before it reaches the subtitle file.
 
 **Framing.** *Fill* crops the largest 9:16 window (`plan_crop`), positioned by a 0 to 1 slider. *Fit* scales the whole frame to the width and centres it over a blurred, scaled copy of itself. Output frame rate is 60 fps if the source is 50 fps or more, otherwise 30.
@@ -185,6 +187,8 @@ Missing signals are excluded rather than counted as zero, so a video without rep
 | 11 | Clip-processing durations exceed serverless limits | — | Already avoided: the web app never processes video |
 | 13 | Whisper on CPU is slow, and the model downloads on first use | A short's captions take seconds to minutes, not instant | `base` model by default (about 3 s for 8 s of audio here); `WHISPER_MODEL` is configurable; the Docker image caches models in a volume |
 | 14 | Caption font differs between machines | Render differs from the preview | Docker image installs Inter; locally set `CAPTION_FONTS_DIR`. Without a matching font libass substitutes a similar one |
+| 16 | Copyrighted music in shorts | YouTube claims or mutes the Short; legal exposure | Uploader attests rights; the editor warns that popular songs need a licence; no bundled music |
+| 17 | Text-to-speech voice licences | Most open voices are non-commercial | Only CC0, public-domain and CC BY 4.0 Piper voices are offered (ADR 0011); credit CC BY voices at launch |
 | 15 | Reading video over HTTP is very slow for many MP4s | A short took minutes instead of seconds | Fixed: sources are cached locally (see Making a short). Cost: disk space up to `SOURCE_CACHE_MAX_GB`, plus a one-time fetch per source |
 
 ## Cost estimate (indicative; verify current pricing)

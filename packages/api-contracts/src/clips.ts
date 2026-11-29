@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { CLIP_DURATIONS, RIGHTS_BASES } from "@cliprush/shared-types";
+import { audioSettingsSchema } from "./audio";
 
 /**
  * Clip, caption and source-video contracts. Mirrored on the worker by the
@@ -52,6 +53,7 @@ export const updateClipRequestSchema = z
     captionTemplateId: z.uuid().nullable(),
     captionStyle: captionStyleSchema,
     crop: cropSchema,
+    audio: audioSettingsSchema,
   })
   .refine((v) => v.endSeconds > v.startSeconds, { message: "The end must be after the start", path: ["endSeconds"] })
   .refine((v) => v.endSeconds - v.startSeconds <= MAX_CLIP_SPAN_SECONDS, {

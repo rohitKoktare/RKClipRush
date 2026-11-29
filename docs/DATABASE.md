@@ -7,6 +7,8 @@ Supabase Postgres 17. Schema source: [`supabase/migrations/`](../supabase/migrat
 | `20261128000000_initial_schema.sql` | Enums, tables, indexes, triggers, grants, RLS policies, sign-up bootstrap |
 | `20261128000100_storage.sql` | Private buckets and `storage.objects` policies |
 | `20261128000200_caption_presets.sql` | The 3 system caption templates (product data, not seed) |
+| `20261129000000_public_discovery.sql` | `public_discovery` job type and discovery details on candidates |
+| `20261130000000_audio.sql` | `audio_tracks` music library, `clips.audio` mix settings, private `audio-tracks` bucket |
 
 ## Ownership model
 
@@ -40,7 +42,8 @@ auth.users ──1:1── profiles ──► default_organization_id
 | `highlight_candidates` | Detected moments + final score, coverage, weights snapshot | worker; user reviews |
 | `highlight_scores` | Per-signal score, weight, effective weight | worker |
 | `caption_templates` | System presets (`organization_id` null) and workspace templates | user (workspace templates) |
-| `clips` | Trim window, target length, caption style, render output | user edits; worker renders |
+| `clips` | Trim window, target length, caption style, audio mix, render output | user edits; worker renders |
+| `audio_tracks` | The workspace's music library: file, length, rights attestation | user |
 | `captions` | Caption segments with word timings (relative to clip start) | worker (transcription); user edits |
 | `exports` / `export_items` | Single or ZIP export requests and their clips | user requests; worker fulfils |
 
@@ -69,7 +72,8 @@ All tables have a UUID primary key and `created_at`/`updated_at` columns (`updat
 | `source_videos` insert | file info + `rights_basis`, `rights_attested_by` (must be self) |
 | `processing_jobs` insert | `type, idempotency_key, payload, max_attempts, …` (no status/progress) |
 | `highlight_candidates` update | `review_status, reviewed_by, reviewed_at` |
-| `clips` insert/update | trim, target length, caption template/style, crop, fps (no status/output paths) |
+| `clips` insert/update | trim, target length, caption template/style, crop, `audio`, fps (no status/output paths) |
+| `audio_tracks` | insert (path must start with the org id, rights attested by self), rename, delete |
 | `captions` | full CRUD within the org |
 
 ## Storage
@@ -79,6 +83,7 @@ All tables have a UUID primary key and `created_at`/`updated_at` columns (`updat
 | `source-videos` | `{org_id}/{project_id}/{file}` | members upload, read and delete |
 | `clip-renders` | `{org_id}/{project_id}/{file}` | members read; worker writes |
 | `exports` | `{org_id}/{project_id}/{file}` | members read; worker writes |
+| `audio-tracks` | `{org_id}/audio/{file}` | members upload, read and delete (100 MiB, audio types only) |
 
 All buckets are private. Note that the Supabase Free plan limits single uploads to 50 MB (see Risk 1 in ARCHITECTURE.md).
 

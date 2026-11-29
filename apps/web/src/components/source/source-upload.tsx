@@ -14,7 +14,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { formatBytes } from "@/lib/format";
 import { createSupabaseBrowserClient } from "@/lib/supabase/client";
 
-const RIGHTS_LABELS: Record<RightsBasis, string> = {
+export const RIGHTS_LABELS: Record<RightsBasis, string> = {
   own_content: "It's my own content",
   licensed: "I have a licence to use it",
   written_permission: "I have the owner's written permission",

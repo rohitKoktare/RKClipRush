@@ -62,6 +62,7 @@ class Repository(Protocol):
     def get_clip(self, clip_id: str) -> dict[str, Any] | None: ...
     def update_clip(self, clip_id: str, fields: dict[str, Any]) -> None: ...
     def get_caption_template_style(self, template_id: str) -> dict[str, Any] | None: ...
+    def get_audio_track(self, track_id: str) -> dict[str, Any] | None: ...
     def list_captions(self, clip_id: str) -> list[dict[str, Any]]: ...
     def replace_captions(self, clip_id: str, rows: list[dict[str, Any]]) -> None: ...
 
@@ -251,7 +252,7 @@ class SupabaseRepository:
             "source_videos",
             {
                 "select": "id,organization_id,project_id,status,storage_bucket,storage_path,"
-                "size_bytes,duration_seconds,width,height,fps",
+                "size_bytes,duration_seconds,width,height,fps,audio_codec",
                 "id": f"eq.{source_video_id}",
             },
         )
@@ -270,13 +271,22 @@ class SupabaseRepository:
             "clips",
             {
                 "select": "id,organization_id,project_id,source_video_id,start_seconds,end_seconds,"
-                "target_duration,caption_template_id,caption_style,crop,status",
+                "target_duration,caption_template_id,caption_style,crop,audio,status",
                 "id": f"eq.{clip_id}",
             },
         )
 
     def update_clip(self, clip_id: str, fields: dict[str, Any]) -> None:
         self._request("PATCH", "clips", params={"id": f"eq.{clip_id}"}, json=fields, prefer="return=minimal")
+
+    def get_audio_track(self, track_id: str) -> dict[str, Any] | None:
+        return self._select_one(
+            "audio_tracks",
+            {
+                "select": "id,organization_id,storage_bucket,storage_path,size_bytes,duration_seconds",
+                "id": f"eq.{track_id}",
+            },
+        )
 
     def get_caption_template_style(self, template_id: str) -> dict[str, Any] | None:
         row = self._select_one("caption_templates", {"select": "style", "id": f"eq.{template_id}"})

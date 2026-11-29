@@ -115,6 +115,15 @@ export interface SourceVideo {
   createdAt: string;
 }
 
+/** A music track in the workspace's library (shared by all its projects). */
+export interface AudioTrack {
+  id: string;
+  title: string;
+  durationSeconds: number;
+  sizeBytes: number | null;
+  createdAt: string;
+}
+
 /** One caption segment. Times are seconds relative to the start of the clip. */
 export interface CaptionWord {
   word: string;
@@ -150,6 +159,8 @@ export interface ClipDetail extends Clip {
   /** Per-clip caption style overrides on top of the template style. */
   captionStyle: Record<string, unknown>;
   crop: { mode: "fill" | "fit"; centerX: number };
+  /** Raw audio mix (clips.audio); read it with readAudioSettings from @cliprush/api-contracts. */
+  audio: Record<string, unknown>;
   storagePath: string | null;
   errorMessage: string | null;
   outputFps: number | null;

@@ -5,8 +5,9 @@ import { useRouter } from "next/navigation";
 import { AudioLinesIcon, CheckCircle2Icon, ClapperboardIcon, DownloadIcon, Loader2Icon, PlusIcon, SaveIcon, Trash2Icon } from "lucide-react";
 import { toast } from "sonner";
 import { CLIP_DURATIONS, type CaptionSegment, type ClipDetail, type ClipDuration, type ProcessingJob, type SourceVideo } from "@cliprush/shared-types";
-import { CAPTION_ANIMATIONS, CAPTION_POSITIONS, type CaptionStyle, type Crop } from "@cliprush/api-contracts";
+import { CAPTION_ANIMATIONS, CAPTION_POSITIONS, readAudioSettings, type AudioSettings, type CaptionStyle, type Crop } from "@cliprush/api-contracts";
 import { startProjectJob } from "@/app/(app)/projects/[projectId]/actions";
+import { AudioPanel } from "@/components/audio/audio-panel";
 import { ShortPreview } from "@/components/captions/short-preview";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -19,7 +20,7 @@ import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { newSegment, shiftSegments, withText, withTimes } from "@/lib/captions/segments";
 import { applyDurationPreset, clampTrim, editingWindow, type Range } from "@/lib/clip-editing";
-import type { CaptionTemplate } from "@/lib/data/clips";
+import type { AudioTrackWithUrl, CaptionTemplate } from "@/lib/data/clips";
 import { formatTimestamp } from "@/lib/format";
 import { saveCaptions, updateClip } from "./actions";
 
@@ -28,6 +29,9 @@ const ANIMATION_LABELS = { none: "Plain", pop: "Pop in", karaoke: "Karaoke sweep
 export interface ClipEditorProps {
   clip: ClipDetail;
   projectId: string;
+  organizationId: string;
+  /** The workspace's music library, with signed URLs for previewing. */
+  audioTracks: AudioTrackWithUrl[];
   templates: CaptionTemplate[];
   source: SourceVideo | null;
   /** Short-lived signed URL of the source video, for the preview. */
@@ -49,6 +53,8 @@ export interface ClipEditorProps {
 export function ClipEditor({
   clip,
   projectId,
+  organizationId,
+  audioTracks,
   templates,
   source,
   sourceUrl,
@@ -72,6 +78,7 @@ export function ClipEditor({
   const [style, setStyle] = useState<CaptionStyle>({ ...firstTemplate.style, ...(clip.captionStyle as Partial<CaptionStyle>) });
   const [crop, setCrop] = useState<Crop>(clip.crop);
   const [segments, setSegments] = useState<CaptionSegment[]>(initialCaptions);
+  const [audio, setAudio] = useState<AudioSettings>(() => readAudioSettings(clip.audio));
   const [dirty, setDirty] = useState(false);
 
   const touch = () => setDirty(true);
@@ -125,6 +132,7 @@ export function ClipEditor({
       captionTemplateId: templates.some((t) => t.id === templateId && t.id !== t.key) ? templateId : null,
       captionStyle: style,
       crop,
+      audio,
     });
     if (!clipResult.ok) {
       toast.error(clipResult.error);
@@ -160,6 +168,10 @@ export function ClipEditor({
       router.refresh();
     });
 
+  const musicTrack = audio.music ? audioTracks.find((t) => t.id === audio.music?.trackId) : undefined;
+  const previewMusic =
+    audio.music && musicTrack?.url ? { url: musicTrack.url, startAt: audio.music.startAt, volume: audio.music.volume } : null;
+
   const latest = (type: ProcessingJob["type"]) => jobs.find((j) => j.type === type);
   const captionJob = latest("caption_generate");
   const renderJob = latest("clip_render");
@@ -167,7 +179,18 @@ export function ClipEditor({
   return (
     <div className="grid gap-6 xl:grid-cols-[auto_1fr]">
       <div className="xl:sticky xl:top-24 xl:self-start">
-        <ShortPreview sourceUrl={sourceUrl} range={range} crop={crop} style={style} segments={segments} heightPx={560} />
+        <ShortPreview
+          sourceUrl={sourceUrl}
+          range={range}
+          crop={crop}
+          style={style}
+          segments={segments}
+          heightPx={560}
+          audio={{ originalVolume: audio.originalVolume, music: previewMusic }}
+        />
+        {audio.voiceover.enabled ? (
+          <p className="mt-2 text-center text-[11px] text-muted-foreground">The voiceover is added when you render.</p>
+        ) : null}
         <p className="mt-3 text-center text-xs text-muted-foreground">Output 1080 × 1920 · H.264 MP4 · 30 or 60 fps from the source</p>
       </div>
 
@@ -398,10 +421,21 @@ export function ClipEditor({
           </CardContent>
         </Card>
 
+        <AudioPanel
+          value={audio}
+          onChange={(next) => { setAudio(next); touch(); }}
+          tracks={audioTracks}
+          projectId={projectId}
+          organizationId={organizationId}
+          shortSeconds={length}
+          captionCount={segments.filter((s) => s.text.trim()).length}
+          persistence={persistence}
+        />
+
         <Card>
           <CardHeader>
             <CardTitle>Render</CardTitle>
-            <CardDescription>Cuts the moment, frames it for 9:16, burns in the captions and exports an MP4.</CardDescription>
+            <CardDescription>Cuts the moment, frames it for 9:16, burns in the captions, mixes the audio and exports an MP4.</CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">
             <div className="flex flex-wrap items-center gap-3">

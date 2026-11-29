@@ -29,7 +29,7 @@ export async function updateClip(input: UpdateClipRequest): Promise<SaveResult> 
   // RLS: only visible to members of the clip's organization.
   const { data: clip } = await auth.supabase
     .from("clips")
-    .select("id, source_video_id, status")
+    .select("id, organization_id, source_video_id, status")
     .eq("id", v.clipId)
     .maybeSingle();
   if (!clip) return { ok: false, error: "Short not found." };
@@ -44,6 +44,20 @@ export async function updateClip(input: UpdateClipRequest): Promise<SaveResult> 
     if (limit > 0 && v.endSeconds > limit + 0.5) return { ok: false, error: "The end is past the end of the video." };
   }
 
+  if (v.audio.music) {
+    // The track must be in the same workspace as the short (RLS hides other workspaces' tracks).
+    const { data: track } = await auth.supabase
+      .from("audio_tracks")
+      .select("id, duration_seconds")
+      .eq("id", v.audio.music.trackId)
+      .eq("organization_id", (clip as { organization_id: string }).organization_id)
+      .maybeSingle();
+    if (!track) return { ok: false, error: "That music track no longer exists. Pick another." };
+    if (v.audio.music.startAt >= Number((track as { duration_seconds: number | string }).duration_seconds)) {
+      return { ok: false, error: "The music starts after the end of the song." };
+    }
+  }
+
   const { error } = await auth.supabase
     .from("clips")
     .update({
@@ -54,6 +68,7 @@ export async function updateClip(input: UpdateClipRequest): Promise<SaveResult> 
       caption_template_id: v.captionTemplateId,
       caption_style: v.captionStyle,
       crop: v.crop,
+      audio: v.audio,
     })
     .eq("id", v.clipId);
   if (error) {

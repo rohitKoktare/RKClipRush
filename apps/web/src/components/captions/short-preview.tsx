@@ -7,9 +7,16 @@ import type { Crop } from "@cliprush/api-contracts";
 import { Button } from "@/components/ui/button";
 import { CaptionPreview } from "@/components/captions/caption-preview";
 import type { CaptionStyle } from "@/lib/captions/presets";
+import { musicTimeFor } from "@/lib/audio";
 import { captionAt } from "@/lib/captions/segments";
 
 const SAMPLE = "Your captions look like this";
+
+export interface PreviewAudio {
+  /** Game audio volume (the browser caps playback at 100%). */
+  originalVolume: number;
+  music: { url: string; startAt: number; volume: number } | null;
+}
 
 /**
  * 9:16 preview of the short: the real source video, cropped the way the render will
@@ -23,6 +30,7 @@ export function ShortPreview({
   style,
   segments,
   heightPx,
+  audio,
 }: {
   sourceUrl: string | null;
   range: readonly [number, number];
@@ -30,8 +38,11 @@ export function ShortPreview({
   style: CaptionStyle;
   segments: CaptionSegment[];
   heightPx: number;
+  audio?: PreviewAudio;
 }) {
   const videoRef = useRef<HTMLVideoElement>(null);
+  const musicRef = useRef<HTMLAudioElement>(null);
+  const music = audio?.music ?? null;
   const [playing, setPlaying] = useState(false);
   const [muted, setMuted] = useState(true);
   const [time, setTime] = useState(0); // seconds from the clip start
@@ -54,11 +65,24 @@ export function ShortPreview({
     const tick = () => {
       if (video.currentTime >= end || video.currentTime < start - 0.5) video.currentTime = start;
       setTime(Math.max(0, video.currentTime - start));
+      const player = musicRef.current;
+      if (player && music) {
+        // Keep the song in step with the video (it drifts, and the video loops).
+        const target = musicTimeFor(video.currentTime, start, music.startAt);
+        if (Math.abs(player.currentTime - target) > 0.25) player.currentTime = target;
+        if (player.paused) void player.play().catch(() => undefined);
+      }
       frame = requestAnimationFrame(tick);
     };
     frame = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(frame);
-  }, [playing, start, end]);
+  }, [playing, start, end, music]);
+
+  // Volumes follow the audio settings; the mute button silences both.
+  useEffect(() => {
+    if (videoRef.current) videoRef.current.volume = Math.min(1, audio?.originalVolume ?? 1);
+    if (musicRef.current) musicRef.current.volume = Math.min(1, music?.volume ?? 0);
+  }, [audio?.originalVolume, music?.volume, music?.url]);
 
   const toggle = () => {
     const video = videoRef.current;
@@ -68,6 +92,7 @@ export function ShortPreview({
       void video.play().then(() => setPlaying(true), () => setPlaying(false));
     } else {
       video.pause();
+      musicRef.current?.pause();
       setPlaying(false);
     }
   };
@@ -98,7 +123,10 @@ export function ShortPreview({
             playsInline
             preload="metadata"
             onLoadedMetadata={() => seek(start)}
-            onEnded={() => setPlaying(false)}
+            onEnded={() => {
+              musicRef.current?.pause();
+              setPlaying(false);
+            }}
             className={fit ? "absolute inset-0 top-1/2 h-auto w-full -translate-y-1/2" : "absolute inset-0 h-full w-full object-cover"}
             style={fit ? undefined : { objectPosition: `${crop.centerX * 100}% 50%` }}
           />
@@ -106,6 +134,7 @@ export function ShortPreview({
           <div className="absolute inset-x-0 top-3 text-center text-[11px] text-zinc-400">Upload a source video to preview</div>
         )}
       </CaptionPreview>
+      {music ? <audio ref={musicRef} src={music.url} muted={muted} preload="auto" className="hidden" /> : null}
       {sourceUrl ? (
         <div className="flex items-center justify-center gap-2">
           <Button type="button" size="sm" variant="secondary" onClick={toggle} aria-label={playing ? "Pause" : "Play"}>

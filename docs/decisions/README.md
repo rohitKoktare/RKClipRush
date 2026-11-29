@@ -11,6 +11,7 @@
 | [0007](0007-mock-data-separation.md) | Mock data only through the data access layer |
 | [0008](0008-oauth-tokens-worker-only.md) | Google OAuth tokens are handled only by the worker |
 | [0009](0009-public-discovery-from-comments.md) | Public Video Discovery from comment timestamps |
-| [0010](0010-source-access-via-signed-urls.md) | Source videos are read over signed URLs, not downloaded |
+| [0010](0010-source-access-via-signed-urls.md) | Source videos are cached locally for processing (amended) |
+| [0011](0011-audio-music-and-voiceover.md) | Background music and voiceover rendered by the worker with Piper |
 
 New ADR: copy the format, use the next number, and never rewrite an accepted ADR. Supersede it with a new one instead.

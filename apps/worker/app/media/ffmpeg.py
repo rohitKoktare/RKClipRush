@@ -12,7 +12,7 @@ import math
 import shutil
 import subprocess
 import tempfile
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -100,7 +100,8 @@ def parse_probe(data: Mapping[str, Any]) -> MediaInfo:
     )
 
 
-def _input_args(source: str) -> list[str]:
+def input_args(source: str) -> list[str]:
+    """Options that must precede `-i source` (remote sources are limited to plain web protocols)."""
     return ["-protocol_whitelist", PROTOCOLS] if "://" in source else []
 
 
@@ -109,7 +110,7 @@ def probe(ffprobe: str, source: str, timeout: float = 120.0) -> MediaInfo:
         ffprobe,
         "-v",
         "error",
-        *_input_args(source),
+        *input_args(source),
         "-print_format",
         "json",
         "-show_format",
@@ -253,7 +254,7 @@ def extract_audio(
 ) -> None:
     """16 kHz mono PCM, the format speech recognition expects."""
     args = [
-        *_input_args(source),
+        *input_args(source),
         "-ss",
         f"{start:.3f}",
         "-i",
@@ -282,23 +283,32 @@ def render_short(
     duration: float,
     video_filter: str,
     cwd: Path,
+    audio_filter: str | None = None,
+    extra_inputs: Sequence[Sequence[str]] = (),
     on_progress: Callable[[float], None] | None = None,
 ) -> None:
-    """H.264 + AAC MP4, faststart, 1080x1920."""
+    """H.264 + AAC MP4, faststart, 1080x1920.
+
+    `audio_filter` is a filtergraph fragment ending in [aout] that may read the source
+    (input 0) and `extra_inputs` (each a list of input options ending with "-i", path),
+    numbered from 1 in order. Without it the short is silent.
+    """
+    inputs: list[str] = [*input_args(source), "-ss", f"{start:.3f}", "-i", source]
+    for extra in extra_inputs:
+        inputs.extend(extra)
+    graph = video_filter if audio_filter is None else f"{video_filter};{audio_filter}"
+    audio_args = (
+        ["-an"] if audio_filter is None else ["-map", "[aout]", "-c:a", "aac", "-b:a", "160k", "-ar", "48000"]
+    )
     args = [
-        *_input_args(source),
-        "-ss",
-        f"{start:.3f}",
-        "-i",
-        source,
+        *inputs,
         "-t",
         f"{duration:.3f}",
         "-filter_complex",
-        video_filter,
+        graph,
         "-map",
         "[v]",
-        "-map",
-        "0:a:0?",
+        *audio_args,
         "-c:v",
         "libx264",
         "-preset",
@@ -307,12 +317,6 @@ def render_short(
         "20",
         "-profile:v",
         "high",
-        "-c:a",
-        "aac",
-        "-b:a",
-        "160k",
-        "-ar",
-        "48000",
         "-movflags",
         "+faststart",
         "-y",
