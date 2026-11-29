@@ -52,7 +52,7 @@ The first use case is GTA 6 livestreams. The product starts as a personal creato
 | 0 | **Project Foundation**: monorepo, schema + RLS, job queue, worker skeleton, UI shell, docs | ✅ Done |
 | 1 | **Replay Intelligence prototype**: Data API metadata job; Google OAuth + encrypted token storage; `retention_fetch` job storing `retention_points` and `video_signals`; retention chart with detected spikes; web → worker dispatch with outbox reconciliation | ✅ Built; tested against mocked Google APIs, **not yet run against live Google/Supabase** |
 | 1b | **Public Video Discovery**: moments in any public video from comment timestamps and chapters (official API, no video file) | ✅ Built; tested with mocked YouTube responses |
-| 2 | Authorised uploads: browser upload with progress, rights attestation, ffprobe validation | ✅ Built (single-request upload, tested at 18 MB). **Resumable uploads and the S3/R2 adapter still to do** for multi-GB files |
+| 2 | Authorised uploads: browser upload with progress, rights attestation, ffprobe validation | ✅ Built: resumable (TUS) uploads with pause/resume, auto-continue after a dropped connection and resume after reload, tested with a 275 MB file. **S3/R2 adapter still to do** for hosted plans with small file limits |
 | 3 | Media extraction and AI analysis: audio energy, transcription, pluggable vision provider, candidate generation | |
 | 4 | Scoring job and highlight review actions | |
 | 5 | Clip rendering (FFmpeg 9:16, H.264, thumbnails) | ✅ Built and tested with real FFmpeg; fill and fit framing |

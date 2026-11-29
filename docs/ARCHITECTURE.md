@@ -175,7 +175,7 @@ Missing signals are excluded rather than counted as zero, so a video without rep
 
 | # | Risk | Impact | Mitigation |
 |---|---|---|---|
-| 1 | **Supabase Free caps uploads at 50 MB per file**; stream recordings are several GB. Local Supabase has no such cap (bucket limit set to 50 GiB) | Uploads impossible on hosted Free | Develop on local Supabase. For production: Supabase Pro (configurable limit, resumable TUS uploads) **or** an S3-compatible adapter (Cloudflare R2: 10 GB free, no egress fees). **The current uploader is a single HTTP request and has only been tested at 18 MB.** Multi-GB files need resumable uploads (TUS) before real use. |
+| 1 | **Supabase Free caps uploads at 50 MB per file**; stream recordings are several GB. Local Supabase has no such cap (bucket limit set to 50 GiB) | Uploads impossible on hosted Free | Develop on local Supabase. For production: Supabase Pro (configurable limit, resumable TUS uploads) **or** an S3-compatible adapter (Cloudflare R2: 10 GB free, no egress fees). Uploads are resumable (TUS, 6 MB pieces, continue after a dropped connection or a reload; ADR 0012), tested with a real 275 MB file. Resumable uploads do not lift the Free plan's per-file cap. |
 | 2 | CPU cost of processing multi-hour video on a cheap VPS | Slow jobs, budget overrun | Analyse audio first (cheap), sample frames sparsely and densely only around audio/retention peaks, cap source length |
 | 3 | Vision API cost per stream hour | Budget overrun | Pluggable provider, frame budget per job, run vision only on pre-filtered windows, show cost estimate before running |
 | 4 | Google OAuth verification for YouTube scopes | Limited to 100 test users until verified | Start verification early; request read-only scopes only |
