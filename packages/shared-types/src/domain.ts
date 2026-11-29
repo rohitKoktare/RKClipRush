@@ -7,6 +7,7 @@ import type {
   ProjectStatus,
   ReviewStatus,
   SignalAvailability,
+  SourceVideoStatus,
   SignalType,
 } from "./enums";
 import type { SignalInputs } from "./scoring";
@@ -97,6 +98,36 @@ export interface DiscoveryDetails {
   categorySource: string;
 }
 
+/** A source video file the user uploaded and attested they may use. */
+export interface SourceVideo {
+  id: string;
+  projectId: string;
+  status: SourceVideoStatus;
+  originalFilename: string | null;
+  /** Path in the source-videos bucket. Private; only used to create signed URLs on the server. */
+  storagePath: string | null;
+  sizeBytes: number | null;
+  durationSeconds: number | null;
+  width: number | null;
+  height: number | null;
+  fps: number | null;
+  errorMessage: string | null;
+  createdAt: string;
+}
+
+/** One caption segment. Times are seconds relative to the start of the clip. */
+export interface CaptionWord {
+  word: string;
+  start: number;
+  end: number;
+}
+export interface CaptionSegment {
+  start: number;
+  end: number;
+  text: string;
+  words: CaptionWord[];
+}
+
 export interface Clip {
   id: string;
   projectId: string;
@@ -108,6 +139,20 @@ export interface Clip {
   status: ClipStatus;
   captionPresetKey: string;
   createdAt: string;
+  /** Storage path of the rendered short's thumbnail, when rendered. */
+  thumbnailPath?: string | null;
+}
+
+/** Everything the clip editor needs beyond the list view. */
+export interface ClipDetail extends Clip {
+  sourceVideoId: string | null;
+  captionTemplateId: string | null;
+  /** Per-clip caption style overrides on top of the template style. */
+  captionStyle: Record<string, unknown>;
+  crop: { mode: "fill" | "fit"; centerX: number };
+  storagePath: string | null;
+  errorMessage: string | null;
+  outputFps: number | null;
 }
 
 /** One point of the audience-retention curve (YouTube Analytics, own channel only). */

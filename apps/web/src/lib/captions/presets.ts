@@ -1,32 +1,19 @@
+import {
+  CAPTION_ANIMATIONS,
+  CAPTION_POSITIONS,
+  type CaptionAnimation,
+  type CaptionPosition,
+  type CaptionStyle,
+} from "@cliprush/api-contracts";
+
 /**
- * Caption style model and the three initial presets (Module F).
- *
- * The same presets are seeded as system rows in caption_templates
- * (supabase/seed.sql). Keep the `key` values in sync.
+ * Caption style presets (Module F). The same presets are seeded as system rows in
+ * caption_templates (supabase/migrations/*_caption_presets.sql); keep keys and styles in sync.
+ * Sizes are pixels at the 1080x1920 output resolution.
  */
 
-export const CAPTION_POSITIONS = ["top", "middle", "bottom"] as const;
-export type CaptionPosition = (typeof CAPTION_POSITIONS)[number];
-
-export const CAPTION_ANIMATIONS = ["none", "pop", "karaoke"] as const;
-export type CaptionAnimation = (typeof CAPTION_ANIMATIONS)[number];
-
-export interface CaptionStyle {
-  fontFamily: string;
-  /** Font size in px at 1080x1920 output resolution. */
-  fontSize: number;
-  fontWeight: 400 | 600 | 700 | 800 | 900;
-  textColor: string;
-  /** Colour of the currently spoken word (word-level timestamps). */
-  highlightColor: string;
-  outlineColor: string;
-  /** Outline width in px at output resolution. 0 disables the outline. */
-  outlineWidth: number;
-  position: CaptionPosition;
-  uppercase: boolean;
-  animation: CaptionAnimation;
-  maxWordsPerLine: number;
-}
+export { CAPTION_ANIMATIONS, CAPTION_POSITIONS };
+export type { CaptionAnimation, CaptionPosition, CaptionStyle };
 
 export interface CaptionPreset {
   key: string;

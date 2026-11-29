@@ -57,6 +57,13 @@ class Repository(Protocol):
     def upsert_video_signals(self, rows: list[dict[str, Any]]) -> None: ...
     def list_stale_queued_jobs(self, older_than_seconds: int, limit: int = 50) -> list[dict[str, Any]]: ...
     def replace_discovery_candidates(self, project_id: str, rows: list[dict[str, Any]]) -> None: ...
+    def get_source_video(self, source_video_id: str) -> dict[str, Any] | None: ...
+    def update_source_video(self, source_video_id: str, fields: dict[str, Any]) -> None: ...
+    def get_clip(self, clip_id: str) -> dict[str, Any] | None: ...
+    def update_clip(self, clip_id: str, fields: dict[str, Any]) -> None: ...
+    def get_caption_template_style(self, template_id: str) -> dict[str, Any] | None: ...
+    def list_captions(self, clip_id: str) -> list[dict[str, Any]]: ...
+    def replace_captions(self, clip_id: str, rows: list[dict[str, Any]]) -> None: ...
 
 
 class SupabaseRepository:
@@ -103,7 +110,7 @@ class SupabaseRepository:
         return self._select_one(
             "projects",
             {
-                "select": "id,organization_id,youtube_video_id,youtube_metadata,youtube_connection_id",
+                "select": "id,organization_id,status,youtube_video_id,youtube_metadata,youtube_connection_id",
                 "id": f"eq.{project_id}",
             },
         )
@@ -237,6 +244,62 @@ class SupabaseRepository:
         )
         if rows:
             self._request("POST", "highlight_candidates", json=rows, prefer="return=minimal")
+
+    # -- sources, clips, captions ---------------------------------------------------
+    def get_source_video(self, source_video_id: str) -> dict[str, Any] | None:
+        return self._select_one(
+            "source_videos",
+            {
+                "select": "id,organization_id,project_id,status,storage_bucket,storage_path,"
+                "duration_seconds,width,height,fps",
+                "id": f"eq.{source_video_id}",
+            },
+        )
+
+    def update_source_video(self, source_video_id: str, fields: dict[str, Any]) -> None:
+        self._request(
+            "PATCH",
+            "source_videos",
+            params={"id": f"eq.{source_video_id}"},
+            json=fields,
+            prefer="return=minimal",
+        )
+
+    def get_clip(self, clip_id: str) -> dict[str, Any] | None:
+        return self._select_one(
+            "clips",
+            {
+                "select": "id,organization_id,project_id,source_video_id,start_seconds,end_seconds,"
+                "target_duration,caption_template_id,caption_style,crop,status",
+                "id": f"eq.{clip_id}",
+            },
+        )
+
+    def update_clip(self, clip_id: str, fields: dict[str, Any]) -> None:
+        self._request("PATCH", "clips", params={"id": f"eq.{clip_id}"}, json=fields, prefer="return=minimal")
+
+    def get_caption_template_style(self, template_id: str) -> dict[str, Any] | None:
+        row = self._select_one("caption_templates", {"select": "style", "id": f"eq.{template_id}"})
+        return cast(dict[str, Any], row["style"]) if row else None
+
+    def list_captions(self, clip_id: str) -> list[dict[str, Any]]:
+        rows = self._request(
+            "GET",
+            "captions",
+            params={
+                "select": "segment_index,start_seconds,end_seconds,text,words",
+                "clip_id": f"eq.{clip_id}",
+                "order": "segment_index.asc",
+                "limit": "1000",
+            },
+        )
+        return cast(list[dict[str, Any]], rows or [])
+
+    def replace_captions(self, clip_id: str, rows: list[dict[str, Any]]) -> None:
+        """Replaces a clip's captions (idempotent for job retries)."""
+        self._request("DELETE", "captions", params={"clip_id": f"eq.{clip_id}"}, prefer="return=minimal")
+        if rows:
+            self._request("POST", "captions", json=rows, prefer="return=minimal")
 
     # -- jobs -----------------------------------------------------------------------
     def list_stale_queued_jobs(self, older_than_seconds: int, limit: int = 50) -> list[dict[str, Any]]:

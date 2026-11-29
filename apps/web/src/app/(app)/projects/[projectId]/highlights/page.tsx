@@ -5,6 +5,7 @@ import { notFound } from "next/navigation";
 import { CheckIcon, PencilIcon, SearchIcon, XIcon } from "lucide-react";
 import { computeHighlightScore } from "@cliprush/shared-types";
 import { AutoRefresh } from "@/components/auto-refresh";
+import { CreateShortButton } from "@/components/jobs/create-short-button";
 import { DiscoveryList } from "@/components/discovery/discovery-list";
 import { StartJobButton } from "@/components/jobs/start-job-button";
 import { ScoreBreakdown } from "@/components/highlights/score-breakdown";
@@ -15,6 +16,7 @@ import { StatusBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
+import { listSourceVideos } from "@/lib/data/clips";
 import { listClips, listHighlights, listJobs } from "@/lib/data/pipeline";
 import { getProject } from "@/lib/data/projects";
 import { formatScore, formatTimestamp } from "@/lib/format";
@@ -35,11 +37,23 @@ async function Highlights({ params }: { params: PageProps<"/projects/[projectId]
   const { source, data: project } = await getProject(projectId);
   if (!project) notFound();
 
-  const [{ data: candidates }, { data: clips }, { data: jobs }] = await Promise.all([
+  const [{ data: candidates }, { data: clips }, { data: jobs }, { data: sources }] = await Promise.all([
     listHighlights(projectId),
     listClips(projectId),
     listJobs({ projectId }),
+    listSourceVideos(projectId),
   ]);
+  const readySource = sources.find((s) => s.status === "ready") ?? null;
+  const shorts = {
+    projectId: project.id,
+    sourceVideoId: readySource?.id ?? null,
+    disabledReason:
+      source === "mock"
+        ? "Not available in demo mode."
+        : readySource
+          ? undefined
+          : "Upload and process a source video first (project Overview).",
+  };
   const discoveryRunning = jobs.some(
     (j) => j.type === "public_discovery" && (j.status === "queued" || j.status === "running"),
   );
@@ -93,7 +107,7 @@ async function Highlights({ params }: { params: PageProps<"/projects/[projectId]
           ) : null}
         </div>
         {discovered.length > 0 ? (
-          <DiscoveryList candidates={discovered} videoId={project.youtubeVideoId} linkToYouTube={!isDemo} />
+          <DiscoveryList candidates={discovered} videoId={project.youtubeVideoId} linkToYouTube={!isDemo} shorts={shorts} />
         ) : (
           <Card>
             <CardContent className="py-8 text-center text-sm text-muted-foreground">
@@ -161,6 +175,15 @@ async function Highlights({ params }: { params: PageProps<"/projects/[projectId]
                         <Button size="sm" variant="ghost" disabled>
                           <XIcon data-icon="inline-start" /> Reject
                         </Button>
+                        <CreateShortButton
+                          projectId={shorts.projectId}
+                          sourceVideoId={shorts.sourceVideoId}
+                          startSeconds={candidate.startSeconds}
+                          endSeconds={candidate.endSeconds}
+                          candidateId={candidate.id}
+                          title={candidate.title}
+                          disabledReason={shorts.disabledReason}
+                        />
                         {clip ? (
                           <Button size="sm" variant="outline" asChild>
                             <Link href={`/projects/${project.id}/clips/${clip.id}`}>

@@ -2,14 +2,21 @@ import { Suspense } from "react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { AutoRefresh } from "@/components/auto-refresh";
 import { MockDataBanner } from "@/components/mock-data-banner";
 import { PageHeader } from "@/components/page-header";
 import { StatusBadge } from "@/components/status-badge";
 import { Skeleton } from "@/components/ui/skeleton";
-import { getClip } from "@/lib/data/pipeline";
+import {
+  getClipDetail,
+  listCaptions,
+  listCaptionTemplates,
+  listClipJobs,
+  listSourceVideos,
+  signedStorageUrl,
+} from "@/lib/data/clips";
 import { getProject } from "@/lib/data/projects";
 import { CLIP_STATUS_META } from "@/lib/labels";
-import { MOCK_CAPTION_TEXT } from "@/lib/mock/data";
 import { ClipEditor } from "./clip-editor";
 
 export const metadata: Metadata = { title: "Clip editor" };
@@ -22,12 +29,37 @@ export default function ClipEditorPage({ params }: PageProps<"/projects/[project
   );
 }
 
+function fileSlug(title: string): string {
+  const slug = title.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 60);
+  return `${slug || "short"}.mp4`;
+}
+
 async function ClipEditorContent({ params }: { params: PageProps<"/projects/[projectId]/clips/[clipId]">["params"] }) {
   const { projectId, clipId } = await params;
-  const [{ source, data: project }, { data: clip }] = await Promise.all([getProject(projectId), getClip(clipId)]);
+  const [{ source, data: project }, { data: clip }] = await Promise.all([getProject(projectId), getClipDetail(clipId)]);
   if (!project || !clip || clip.projectId !== project.id) notFound();
 
+  const isDemo = source === "mock";
+  const [{ data: templates }, { data: sources }, captions, jobs] = await Promise.all([
+    listCaptionTemplates(),
+    listSourceVideos(projectId),
+    listCaptions(clipId, clip.endSeconds - clip.startSeconds),
+    listClipJobs(clipId),
+  ]);
+  const sourceVideo = sources.find((s) => s.id === clip.sourceVideoId) ?? null;
+  const rendered = clip.status === "rendered" ? clip.storagePath : null;
+  const [sourceUrl, renderUrl, downloadUrl, posterUrl] = await Promise.all([
+    signedStorageUrl("source-videos", sourceVideo?.status === "ready" ? sourceVideo.storagePath : null),
+    signedStorageUrl("clip-renders", rendered),
+    signedStorageUrl("clip-renders", rendered, 3600, fileSlug(clip.title)),
+    signedStorageUrl("clip-renders", rendered ? (clip.thumbnailPath ?? null) : null),
+  ]);
+
   const status = CLIP_STATUS_META[clip.status];
+  const active = jobs.some((j) => j.status === "queued" || j.status === "running");
+  // Reset the editor's local state when a caption job finishes so the new captions appear.
+  const captionVersion = jobs.find((j) => j.type === "caption_generate" && j.status === "succeeded")?.id ?? "none";
+
   return (
     <>
       <PageHeader
@@ -39,12 +71,26 @@ async function ClipEditorContent({ params }: { params: PageProps<"/projects/[pro
         title={clip.title}
         description={<StatusBadge label={status.label} tone={status.tone} />}
       />
-      {source === "mock" ? <MockDataBanner /> : null}
+      {isDemo ? (
+        <MockDataBanner>
+          This is sample data, so there is no video to play and nothing can be saved or rendered. Configure Supabase,
+          upload a source video and the editor becomes fully live.
+        </MockDataBanner>
+      ) : null}
+      <AutoRefresh active={!isDemo && active} />
       <ClipEditor
+        key={`${clip.id}-${captionVersion}`}
         clip={clip}
-        sourceDuration={project.youtube?.durationSeconds ?? null}
-        // Placeholder until captions come from transcription (Module F).
-        sampleCaption={MOCK_CAPTION_TEXT}
+        projectId={project.id}
+        templates={templates}
+        source={sourceVideo}
+        sourceUrl={sourceUrl}
+        initialCaptions={captions}
+        jobs={jobs}
+        renderUrl={renderUrl}
+        downloadUrl={downloadUrl}
+        posterUrl={posterUrl}
+        persistence={!isDemo}
       />
     </>
   );

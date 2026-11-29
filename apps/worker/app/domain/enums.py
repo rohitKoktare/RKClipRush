@@ -85,6 +85,20 @@ class ClipStatus(StrEnum):
     FAILED = "failed"
 
 
+class SourceVideoStatus(StrEnum):
+    PENDING_UPLOAD = "pending_upload"
+    UPLOADED = "uploaded"
+    PROBING = "probing"
+    READY = "ready"
+    FAILED = "failed"
+
+
+class RightsBasis(StrEnum):
+    OWN_CONTENT = "own_content"
+    LICENSED = "licensed"
+    WRITTEN_PERMISSION = "written_permission"
+
+
 class ExportKind(StrEnum):
     SINGLE = "single"
     BATCH_ZIP = "batch_zip"

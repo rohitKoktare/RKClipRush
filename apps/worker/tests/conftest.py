@@ -22,6 +22,32 @@ class FakeClock:
         self.now += seconds
 
 
+@pytest.fixture(autouse=True)
+def isolated_settings(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Tests never read the developer's real .env or environment."""
+    from app.config import Settings, get_settings
+
+    monkeypatch.setitem(Settings.model_config, "env_file", None)
+    for key in list(__import__("os").environ):
+        if key.startswith(
+            (
+                "SUPABASE_",
+                "YOUTUBE_",
+                "GOOGLE_",
+                "TOKEN_",
+                "WORKER_",
+                "REDIS_",
+                "FFMPEG_",
+                "FFPROBE_",
+                "WHISPER_",
+                "DISCOVERY_",
+                "CAPTION_",
+            )
+        ):
+            monkeypatch.delenv(key)
+    get_settings.cache_clear()
+
+
 @pytest.fixture
 def redis() -> Iterator[fakeredis.FakeRedis]:
     client = fakeredis.FakeRedis()

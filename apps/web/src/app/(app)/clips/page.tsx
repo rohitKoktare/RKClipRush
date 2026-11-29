@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { CAPTION_PRESETS, getCaptionPreset } from "@/lib/captions/presets";
+import { signedStorageUrl } from "@/lib/data/clips";
 import { listClips } from "@/lib/data/pipeline";
 import { formatTimestamp } from "@/lib/format";
 import { CLIP_STATUS_META } from "@/lib/labels";
@@ -38,6 +39,10 @@ export default function ClipsPage() {
 
 async function ClipsGrid() {
   const { source, data: clips } = await listClips();
+  // Rendered shorts show their real thumbnail (short-lived signed URL); the rest show a style preview.
+  const thumbnails = await Promise.all(
+    clips.map((c) => (c.status === "rendered" ? signedStorageUrl("clip-renders", c.thumbnailPath ?? null) : null)),
+  );
   return (
     <>
       {source === "mock" ? <MockDataBanner /> : null}
@@ -49,13 +54,23 @@ async function ClipsGrid() {
         </Card>
       ) : (
         <ul className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-          {clips.map((clip) => {
+          {clips.map((clip, index) => {
             const status = CLIP_STATUS_META[clip.status];
             const preset = getCaptionPreset(clip.captionPresetKey) ?? CAPTION_PRESETS[0]!;
             return (
               <li key={clip.id}>
                 <Card className="gap-3 pt-4">
-                  <CaptionPreview text={clip.title} style={preset.style} heightPx={300} highlightIndex={0} />
+                  {thumbnails[index] ? (
+                    // eslint-disable-next-line @next/next/no-img-element -- signed, short-lived storage URL
+                    <img
+                      src={thumbnails[index]!}
+                      alt={`Thumbnail of ${clip.title}`}
+                      className="mx-auto rounded-2xl ring-1 ring-border"
+                      style={{ height: 300, width: (300 * 9) / 16, objectFit: "cover" }}
+                    />
+                  ) : (
+                    <CaptionPreview text={clip.title} style={preset.style} heightPx={300} highlightIndex={0} />
+                  )}
                   <CardContent className="space-y-2">
                     <div className="flex items-start justify-between gap-2">
                       <Link

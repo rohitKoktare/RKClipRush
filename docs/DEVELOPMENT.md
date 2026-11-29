@@ -110,6 +110,16 @@ Then, with web, worker API, runner, Redis and Supabase running:
 
 Retention needs a video that has been public for about 48 hours with enough views; otherwise the signal is stored as *unavailable* with that reason.
 
+## 5. Making shorts (FFmpeg, captions, uploads)
+
+1. **FFmpeg** (includes FFprobe). Windows: `winget install Gyan.FFmpeg`. macOS: `brew install ffmpeg`. Linux: `apt install ffmpeg`. Open a **new** terminal afterwards. If the worker still reports it missing (`GET :8000/ready`), set `FFMPEG_PATH` and `FFPROBE_PATH` in `apps/worker/.env`.
+2. **Speech recognition:** `cd apps/worker && .venv\Scripts\pip install -e ".[dev,transcribe]"`. The first caption job downloads the Whisper model (about 145 MB for `base`) from Hugging Face, then it works offline.
+3. **Caption font:** the render uses libass. On Windows, copy a bold font into a folder (for example `apps/worker/.fonts/`, git-ignored) and set `CAPTION_FONTS_DIR` to it. The Docker image installs Inter instead.
+4. **Storage limits:** local Supabase accepts large files (`supabase/config.toml` sets 50 GiB). Hosted Free caps uploads at 50 MB.
+5. Restart the worker API and runner after changing `.env`.
+
+Then: project → Overview → upload a video (tick the rights box) → wait for **Ready** → Highlights → **Create short** on any moment → editor → **Generate captions** → adjust → **Render short** → **Download MP4**.
+
 ## Environment variables
 
 ### apps/web (`apps/web/.env.local`)
@@ -136,6 +146,10 @@ Retention needs a video that has been public for about 48 hours with enough view
 | `WORKER_LEASE_SECONDS` | `300` | Visibility timeout before a crashed job is retried |
 | `WORKER_RETRY_BASE_SECONDS` / `_MAX_SECONDS` | `10` / `600` | Exponential backoff |
 | `WORKER_POLL_TIMEOUT_SECONDS` | `5` | Blocking wait for new jobs |
+| `FFMPEG_PATH` / `FFPROBE_PATH` | found on PATH | FFmpeg binaries, if not on PATH |
+| `CAPTION_FONTS_DIR` | unset | Folder of TTF/OTF fonts for burned-in captions |
+| `WHISPER_MODEL` | `base` | faster-whisper model size (`tiny`, `base`, `small`, `medium`) |
+| `WHISPER_LANGUAGE` | auto-detect | Force the spoken language, for example `en` or `hi` |
 | `WORKER_RECONCILE_INTERVAL_SECONDS` | `30` | Re-enqueue `processing_jobs` rows stuck in `queued` |
 | `YOUTUBE_API_KEY` | unset | YouTube Data API v3 key (metadata) |
 | `GOOGLE_OAUTH_CLIENT_ID` / `GOOGLE_OAUTH_CLIENT_SECRET` | unset | Channel connection, token refresh |
@@ -158,10 +172,11 @@ Generate a secret: `python -c "import secrets; print(secrets.token_urlsafe(48))"
 | Worker tests | `cd apps/worker && .venv\Scripts\python -m pytest` |
 | Worker lint/format | `cd apps/worker && .venv\Scripts\ruff check . && .venv\Scripts\ruff format --check .` |
 | Worker types | `cd apps/worker && .venv\Scripts\mypy` |
+| Worker tests that run real FFmpeg | set `CLIPRUSH_TEST_FFMPEG` / `CLIPRUSH_TEST_FFPROBE` to the binaries if they are not on PATH; the tests skip when FFmpeg is absent |
 | Migrations + RLS on Postgres (no Docker) | `python -m venv .venv-db && .venv-db\Scripts\pip install -r supabase/tests/requirements.txt && .venv-db\Scripts\python supabase/tests/verify_migrations.py` |
 | Migrations on the real Supabase stack | `npx supabase db reset` |
 
-Current baseline: 92 TS tests, 179 Python tests, 16 migration checks, clean ESLint/tsc/ruff/mypy (strict).
+Current baseline: 129 TS tests, 236 Python tests (with FFmpeg installed; 7 skip without it), 16 migration checks, clean ESLint/tsc/ruff/mypy (strict).
 
 ## Conventions
 

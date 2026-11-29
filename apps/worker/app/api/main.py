@@ -103,7 +103,7 @@ def create_app(
             redis_status = ComponentStatus(status="down", detail=type(exc).__name__)
             queue_stats = None
 
-        tools = detect_media_tools()
+        tools = detect_media_tools(settings.ffmpeg_path, settings.ffprobe_path)
         body = ReadinessResponse(
             status="ok" if redis_status.status == "ok" else "degraded",
             redis=redis_status,

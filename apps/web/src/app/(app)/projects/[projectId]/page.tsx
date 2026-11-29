@@ -11,7 +11,6 @@ import {
   LockIcon,
   RefreshCwIcon,
   TriangleAlertIcon,
-  UploadIcon,
 } from "lucide-react";
 import { youtubeWatchUrl } from "@cliprush/api-contracts";
 import { AutoRefresh } from "@/components/auto-refresh";
@@ -22,10 +21,11 @@ import { PageHeader } from "@/components/page-header";
 import { ProjectNav } from "@/components/projects/project-nav";
 import { SignalAvailability } from "@/components/projects/signal-availability";
 import { ReplayIntelligenceCard } from "@/components/replay/replay-intelligence-card";
+import { SourceVideosCard } from "@/components/source/source-videos-card";
 import { StatusBadge } from "@/components/status-badge";
-import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
+import { listSourceVideos } from "@/lib/data/clips";
 import { getRetention, listJobs, listSignals } from "@/lib/data/pipeline";
 import { getProject } from "@/lib/data/projects";
 import { formatDateTime, formatTimestamp } from "@/lib/format";
@@ -53,10 +53,11 @@ async function ProjectDetails({ params }: { params: PageProps<"/projects/[projec
   const { source, data: project } = await getProject(projectId);
   if (!project) notFound();
 
-  const [{ data: jobs }, { data: signals }, { data: retention }] = await Promise.all([
+  const [{ data: jobs }, { data: signals }, { data: retention }, { data: sources }] = await Promise.all([
     listJobs({ projectId }),
     listSignals(projectId),
     getRetention(projectId, project.youtube?.durationSeconds ?? null),
+    listSourceVideos(projectId),
   ]);
   const isDemo = source === "mock";
   const hasActiveJobs = jobs.some((j) => j.status === "queued" || j.status === "running");
@@ -78,12 +79,6 @@ async function ProjectDetails({ params }: { params: PageProps<"/projects/[projec
             <StatusBadge label={status.label} tone={status.tone} />
             <span>Created {formatDateTime(project.createdAt)}</span>
           </span>
-        }
-        actions={
-          <Button disabled title="Authorised uploads arrive in a later milestone">
-            <UploadIcon data-icon="inline-start" />
-            Upload source
-          </Button>
         }
       />
       {isDemo ? <MockDataBanner /> : null}
@@ -114,6 +109,13 @@ async function ProjectDetails({ params }: { params: PageProps<"/projects/[projec
               </ol>
             </CardContent>
           </Card>
+
+          <SourceVideosCard
+            projectId={project.id}
+            organizationId={project.organizationId}
+            sources={sources}
+            demo={isDemo}
+          />
 
           <ReplayIntelligenceCard
             retention={retention}

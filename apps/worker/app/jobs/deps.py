@@ -11,9 +11,12 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime
 
+from app.captions.transcribe import FasterWhisperTranscriber, Transcriber
 from app.config import Settings
 from app.jobs.errors import PermanentJobError
+from app.media.ffmpeg import detect_media_tools
 from app.security.token_cipher import TokenCipher
+from app.storage import Storage, SupabaseStorage
 from app.supabase_repo import Repository, SupabaseRepository
 from app.youtube.google_api import GoogleOAuthClient, YouTubeAnalyticsClient, YouTubeDataClient
 
@@ -34,6 +37,8 @@ class Deps:
     oauth: GoogleOAuthClient | None = None
     analytics: YouTubeAnalyticsClient | None = None
     cipher: TokenCipher | None = None
+    storage: Storage | None = None
+    transcriber: Transcriber | None = None
     today: Callable[[], date] = field(default=_utc_today)
 
     def require_repo(self) -> Repository:
@@ -52,6 +57,28 @@ class Deps:
                 "Google OAuth", "GOOGLE_OAUTH_CLIENT_ID / GOOGLE_OAUTH_CLIENT_SECRET / TOKEN_ENCRYPTION_KEY"
             )
         return self.oauth, self.cipher
+
+    def require_storage(self) -> Storage:
+        if self.storage is None:
+            raise _not_configured("Storage", "SUPABASE_URL / SUPABASE_SECRET_KEY")
+        return self.storage
+
+    def require_transcriber(self) -> Transcriber:
+        if self.transcriber is None:
+            raise _not_configured("Transcription", "faster-whisper")
+        return self.transcriber
+
+    def require_ffmpeg(self) -> tuple[str, str]:
+        """Paths of ffmpeg and ffprobe, or a clear error if either is missing."""
+        tools = detect_media_tools(self.settings.ffmpeg_path, self.settings.ffprobe_path)
+        missing = [name for name, tool in tools.items() if not tool.available]
+        if missing:
+            raise PermanentJobError(
+                f"{' and '.join(missing)} not found on the worker. "
+                "Install FFmpeg or set FFMPEG_PATH / FFPROBE_PATH.",
+                code="ffmpeg_missing",
+            )
+        return str(tools["ffmpeg"].path), str(tools["ffprobe"].path)
 
     def require_analytics(self) -> YouTubeAnalyticsClient:
         if self.analytics is None:
@@ -79,6 +106,18 @@ def build_deps(settings: Settings) -> Deps:
         )
         analytics = YouTubeAnalyticsClient()
         cipher = TokenCipher(settings.token_encryption_key.get_secret_value())
+    storage = (
+        SupabaseStorage(settings.supabase_url, settings.supabase_secret_key.get_secret_value())
+        if settings.supabase_url and settings.supabase_secret_key
+        else None
+    )
     return Deps(
-        settings=settings, repo=repo, youtube=youtube, oauth=oauth, analytics=analytics, cipher=cipher
+        settings=settings,
+        repo=repo,
+        youtube=youtube,
+        oauth=oauth,
+        analytics=analytics,
+        cipher=cipher,
+        storage=storage,
+        transcriber=FasterWhisperTranscriber(settings.whisper_model),
     )

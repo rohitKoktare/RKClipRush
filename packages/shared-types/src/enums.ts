@@ -74,6 +74,12 @@ export type ClipStatus = (typeof CLIP_STATUSES)[number];
 export const CLIP_DURATIONS = [15, 30, 45, 60] as const;
 export type ClipDuration = (typeof CLIP_DURATIONS)[number];
 
+export const SOURCE_VIDEO_STATUSES = ["pending_upload", "uploaded", "probing", "ready", "failed"] as const;
+export type SourceVideoStatus = (typeof SOURCE_VIDEO_STATUSES)[number];
+
+export const RIGHTS_BASES = ["own_content", "licensed", "written_permission"] as const;
+export type RightsBasis = (typeof RIGHTS_BASES)[number];
+
 export const EXPORT_KINDS = ["single", "batch_zip"] as const;
 export type ExportKind = (typeof EXPORT_KINDS)[number];
 

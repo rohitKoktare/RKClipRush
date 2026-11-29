@@ -11,6 +11,7 @@ import { Button } from "@/components/ui/button";
 export function StartJobButton({
   projectId,
   type,
+  targetId,
   label,
   icon,
   disabledReason,
@@ -18,9 +19,11 @@ export function StartJobButton({
 }: {
   projectId: string;
   type: UserStartableJobType;
+  /** The source video or clip this job works on (media jobs). */
+  targetId?: string;
   label: string;
   /** A rendered icon element. Components (functions) cannot be passed from Server Components. */
-  icon: ReactNode;
+  icon?: ReactNode;
   /** When set, the button is disabled and this explains why. */
   disabledReason?: string;
   variant?: "default" | "secondary" | "outline";
@@ -32,7 +35,7 @@ export function StartJobButton({
 
   const onClick = () =>
     startTransition(async () => {
-      const result = await startProjectJob({ projectId, type, requestId });
+      const result = await startProjectJob({ projectId, type, requestId, targetId });
       if (!result.ok) {
         toast.error(result.error);
         return;

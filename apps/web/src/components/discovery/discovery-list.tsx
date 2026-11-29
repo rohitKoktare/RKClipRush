@@ -1,6 +1,7 @@
 import { ExternalLinkIcon, InfoIcon } from "lucide-react";
 import { youtubeWatchUrl } from "@cliprush/api-contracts";
 import type { HighlightCandidate } from "@cliprush/shared-types";
+import { CreateShortButton } from "@/components/jobs/create-short-button";
 import { Card, CardContent } from "@/components/ui/card";
 import { formatScore, formatTimestamp } from "@/lib/format";
 import { CATEGORY_LABELS } from "@/lib/labels";
@@ -22,11 +23,14 @@ export function DiscoveryList({
   candidates,
   videoId,
   linkToYouTube,
+  shorts,
 }: {
   candidates: HighlightCandidate[];
   videoId: string | null;
   /** False for sample data, whose video IDs are fake. */
   linkToYouTube: boolean;
+  /** Where "Create short" sends the moment: the project's ready source video. */
+  shorts: { projectId: string; sourceVideoId: string | null; disabledReason?: string };
 }) {
   const ranked = [...candidates].sort((a, b) => (b.finalScore ?? -1) - (a.finalScore ?? -1));
 
@@ -88,6 +92,15 @@ export function DiscoveryList({
                         ))}
                       </ul>
                     ) : null}
+                    <CreateShortButton
+                      projectId={shorts.projectId}
+                      sourceVideoId={shorts.sourceVideoId}
+                      startSeconds={c.startSeconds}
+                      endSeconds={c.endSeconds}
+                      candidateId={c.id}
+                      title={c.title}
+                      disabledReason={shorts.disabledReason}
+                    />
                     {linkToYouTube && videoId ? (
                       <a
                         href={`${youtubeWatchUrl(videoId)}&t=${Math.max(0, Math.floor(d.peakSeconds - 5))}s`}

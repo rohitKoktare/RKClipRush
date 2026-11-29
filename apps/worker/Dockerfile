@@ -7,21 +7,28 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     PIP_NO_CACHE_DIR=1 \
     PIP_DISABLE_PIP_VERSION_CHECK=1
 
-# FFmpeg/FFprobe from Debian (LGPL/GPL builds; no paid codecs).
+# FFmpeg/FFprobe from Debian (LGPL/GPL builds; no paid codecs), plus the Inter font and
+# fontconfig so burned-in captions use the same typeface as the editor preview.
 RUN apt-get update \
- && apt-get install -y --no-install-recommends ffmpeg \
+ && apt-get install -y --no-install-recommends ffmpeg fonts-inter fontconfig \
+ && fc-cache -f \
  && rm -rf /var/lib/apt/lists/*
 
-# Unprivileged user; temp work happens in /tmp/cliprush.
-RUN useradd --create-home --uid 10001 worker
+# Unprivileged user. Temp work happens in /tmp/cliprush. Whisper models are cached in /models
+# (a volume), so the speech model is downloaded once rather than on every container start.
+RUN useradd --create-home --uid 10001 worker \
+ && mkdir -p /models /tmp/cliprush \
+ && chown worker:worker /models /tmp/cliprush
 WORKDIR /srv
 
 COPY pyproject.toml ./
 COPY app ./app
-RUN pip install .
+# [transcribe] adds faster-whisper: open-source speech recognition that runs on CPU.
+RUN pip install ".[transcribe]"
 
 USER worker
-ENV WORKER_TEMP_DIR=/tmp/cliprush
+ENV WORKER_TEMP_DIR=/tmp/cliprush \
+    HF_HOME=/models
 EXPOSE 8000
 
 HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \

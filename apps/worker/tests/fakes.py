@@ -41,6 +41,10 @@ class FakeRepo:
     signals: dict[tuple[str, str, str], dict[str, Any]] = field(default_factory=dict)
     queued_jobs: list[dict[str, Any]] = field(default_factory=list)
     discovery: dict[str, list[dict[str, Any]]] = field(default_factory=dict)
+    sources: dict[str, dict[str, Any]] = field(default_factory=dict)
+    clips: dict[str, dict[str, Any]] = field(default_factory=dict)
+    templates: dict[str, dict[str, Any]] = field(default_factory=dict)
+    captions: dict[str, list[dict[str, Any]]] = field(default_factory=dict)
 
     def get_project(self, project_id: str) -> dict[str, Any] | None:
         return self.projects.get(project_id)
@@ -112,6 +116,27 @@ class FakeRepo:
 
     def replace_discovery_candidates(self, project_id: str, rows: list[dict[str, Any]]) -> None:
         self.discovery[project_id] = list(rows)
+
+    def get_source_video(self, source_video_id: str) -> dict[str, Any] | None:
+        return self.sources.get(source_video_id)
+
+    def update_source_video(self, source_video_id: str, fields: dict[str, Any]) -> None:
+        self.sources[source_video_id].update(fields)
+
+    def get_clip(self, clip_id: str) -> dict[str, Any] | None:
+        return self.clips.get(clip_id)
+
+    def update_clip(self, clip_id: str, fields: dict[str, Any]) -> None:
+        self.clips[clip_id].update(fields)
+
+    def get_caption_template_style(self, template_id: str) -> dict[str, Any] | None:
+        return self.templates.get(template_id)
+
+    def list_captions(self, clip_id: str) -> list[dict[str, Any]]:
+        return sorted(self.captions.get(clip_id, []), key=lambda r: r["segment_index"])
+
+    def replace_captions(self, clip_id: str, rows: list[dict[str, Any]]) -> None:
+        self.captions[clip_id] = list(rows)
 
     def signal(self, signal_type: str) -> dict[str, Any]:
         return self.signals[(PROJECT, signal_type, "youtube_analytics")]

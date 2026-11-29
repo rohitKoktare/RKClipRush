@@ -85,6 +85,28 @@ Score = weighted, re-normalised blend of: mentions (35%, at most 3 per commenter
 
 The score measures **audience interest, not proof of what happens on screen**. Categories are guessed from comment wording, labelled unverified, and no confidence value is stored. Only short comment snippets and counts are kept (no usernames). A candidate needs at least two different commenters. This path is separate from the retention path (own channel) and the two can be combined later.
 
+## Making a short
+
+```
+Browser ─► Supabase Storage (source-videos, private; RLS by workspace folder)        upload with progress
+web     ─► source_videos row (rights attested) + media_extract job
+worker  ─► ffprobe over a signed URL ─► source ready (duration, size, fps, codecs); project leaves "awaiting source"
+user    ─► Create short (from a moment) ─► clips row ─► editor: trim, framing, caption style, live preview
+worker  ─► caption_generate: ffmpeg extracts the clip's 16 kHz audio ─► faster-whisper (word timestamps) ─► captions rows
+worker  ─► clip_render: crop/fit to 1080x1920 + burn ASS captions + H.264/AAC ─► clip-renders bucket + thumbnail
+user    ─► signed download URL (short-lived, RLS-checked)
+```
+
+**Source access.** The worker never downloads a whole upload. It asks Storage for a short-lived signed URL and lets FFmpeg read it over HTTP range requests, so a clip from a multi-hour recording fetches only the seconds it needs. FFmpeg is run with `-protocol_whitelist file,http,https,tcp,tls,crypto`.
+
+**Captions** are generated as an ASS subtitle file (`app/captions/ass.py`) and burned in by FFmpeg's `subtitles` filter (libass). The style model is shared with the editor: sizes are pixels at 1080×1920, top and bottom anchors are 14% and 16% of the height, so the preview matches the render. Three animations: plain lines, word-by-word *pop* (only spoken words are shown, so the line stays centred), and *karaoke* sweep. All caption text is untrusted: override blocks, braces, backslashes and line breaks are stripped before it reaches the subtitle file.
+
+**Framing.** *Fill* crops the largest 9:16 window (`plan_crop`), positioned by a 0 to 1 slider. *Fit* scales the whole frame to the width and centres it over a blurred, scaled copy of itself. Output frame rate is 60 fps if the source is 50 fps or more, otherwise 30.
+
+**Timing.** Caption times are relative to the clip start. When the editor moves the start handle, captions shift with it (`shiftSegments`); editing a line's text re-spaces its words evenly.
+
+**Idempotent and recoverable.** Each job overwrites its own outputs, so retries are safe. A failed render marks the clip `failed` with the reason; a failed probe marks the source `failed` and offers Retry.
+
 ## YouTube channel connection
 
 ```
@@ -147,7 +169,7 @@ Missing signals are excluded rather than counted as zero, so a video without rep
 
 | # | Risk | Impact | Mitigation |
 |---|---|---|---|
-| 1 | **Supabase Free caps uploads at 50 MB per file**; stream recordings are several GB | Uploads impossible on Free | Supabase Pro (configurable limit, resumable TUS uploads) **or** an S3-compatible storage adapter (Cloudflare R2: 10 GB free, no egress fees). Decide in Milestone 2. |
+| 1 | **Supabase Free caps uploads at 50 MB per file**; stream recordings are several GB. Local Supabase has no such cap (bucket limit set to 50 GiB) | Uploads impossible on hosted Free | Develop on local Supabase. For production: Supabase Pro (configurable limit, resumable TUS uploads) **or** an S3-compatible adapter (Cloudflare R2: 10 GB free, no egress fees). **The current uploader is a single HTTP request and has only been tested at 18 MB.** Multi-GB files need resumable uploads (TUS) before real use. |
 | 2 | CPU cost of processing multi-hour video on a cheap VPS | Slow jobs, budget overrun | Analyse audio first (cheap), sample frames sparsely and densely only around audio/retention peaks, cap source length |
 | 3 | Vision API cost per stream hour | Budget overrun | Pluggable provider, frame budget per job, run vision only on pre-filtered windows, show cost estimate before running |
 | 4 | Google OAuth verification for YouTube scopes | Limited to 100 test users until verified | Start verification early; request read-only scopes only |
@@ -159,6 +181,9 @@ Missing signals are excluded rather than counted as zero, so a video without rep
 | 9 | Vercel Hobby plan is non-commercial | Must upgrade before charging users | Vercel Pro (about US$20/month) at SaaS launch |
 | 10 | Next.js 16 Cache Components is new | Build-time surprises | The build fails loudly on mistakes; keep request reads inside Suspense |
 | 11 | Clip-processing durations exceed serverless limits | — | Already avoided: the web app never processes video |
+| 13 | Whisper on CPU is slow, and the model downloads on first use | A short's captions take seconds to minutes, not instant | `base` model by default (about 3 s for 8 s of audio here); `WHISPER_MODEL` is configurable; the Docker image caches models in a volume |
+| 14 | Caption font differs between machines | Render differs from the preview | Docker image installs Inter; locally set `CAPTION_FONTS_DIR`. Without a matching font libass substitutes a similar one |
+| 15 | FFmpeg reading a remote file depends on the file layout | MP4 with the index at the end must be read first, slower seeks | Most recorders and `faststart` MP4s are fine; the probe job reports unreadable files clearly |
 
 ## Cost estimate (indicative; verify current pricing)
 

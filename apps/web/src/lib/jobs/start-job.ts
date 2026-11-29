@@ -29,18 +29,21 @@ export async function startJob(
   project: ProjectForJob,
   type: UserStartableJobType,
   requestId: string,
+  /** The clip or source video the job works on; its id is added to the payload. */
+  target?: { key: "clipId" | "sourceVideoId"; id: string },
 ): Promise<StartJobResult> {
-  const { data: active } = await supabase
+  let activeQuery = supabase
     .from("processing_jobs")
     .select("id")
     .eq("project_id", project.id)
     .eq("type", type)
-    .in("status", ["queued", "running"])
-    .limit(1)
-    .maybeSingle();
+    .in("status", ["queued", "running"]);
+  if (target) activeQuery = activeQuery.eq(`payload->>${target.key}`, target.id);
+  const { data: active } = await activeQuery.limit(1).maybeSingle();
   if (active) return { ok: true, jobId: (active as { id: string }).id, existing: true, dispatched: true };
 
-  const idempotencyKey = `${type}:${project.id}:${requestId}`;
+  const payload = { projectId: project.id, ...(target ? { [target.key]: target.id } : {}) };
+  const idempotencyKey = `${type}:${target?.id ?? project.id}:${requestId}`;
   const { data: inserted, error } = await supabase
     .from("processing_jobs")
     .insert({
@@ -49,7 +52,7 @@ export async function startJob(
       created_by: userId,
       type,
       idempotency_key: idempotencyKey,
-      payload: { projectId: project.id },
+      payload,
     })
     .select("id")
     .single();
@@ -79,7 +82,7 @@ export async function startJob(
       type,
       // Namespaced by organization: DB uniqueness is per organization, Redis keys are global.
       idempotencyKey: `${project.organization_id}:${idempotencyKey}`,
-      payload: { projectId: project.id },
+      payload,
     });
     return { ok: true, jobId, existing: false, dispatched: true };
   } catch (e) {

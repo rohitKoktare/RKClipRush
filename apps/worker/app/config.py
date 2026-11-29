@@ -39,6 +39,15 @@ class Settings(BaseSettings):
     # Audience type for retention reports: ORGANIC excludes ad traffic, which distorts retention.
     retention_audience_type: str = Field(default="ORGANIC", alias="RETENTION_AUDIENCE_TYPE")
 
+    # Media tools. Leave unset to find ffmpeg/ffprobe on PATH.
+    ffmpeg_path: str | None = Field(default=None, alias="FFMPEG_PATH")
+    ffprobe_path: str | None = Field(default=None, alias="FFPROBE_PATH")
+    # Folder with the caption fonts (TTF/OTF) libass should use. The Docker image installs Inter.
+    caption_fonts_dir: str | None = Field(default=None, alias="CAPTION_FONTS_DIR")
+    # faster-whisper model: tiny / base / small / medium. Bigger = more accurate, slower on CPU.
+    whisper_model: str = Field(default="base", alias="WHISPER_MODEL")
+    whisper_language: str | None = Field(default=None, alias="WHISPER_LANGUAGE")
+
     # Public Video Discovery: comment pages to read (100 comments and 1 quota unit each)
     # and the window within which timestamps count as the same moment.
     discovery_max_comment_pages: int = Field(default=10, ge=1, le=50, alias="DISCOVERY_MAX_COMMENT_PAGES")
@@ -78,6 +87,10 @@ class Settings(BaseSettings):
         "google_oauth_client_id",
         "google_oauth_client_secret",
         "token_encryption_key",
+        "ffmpeg_path",
+        "ffprobe_path",
+        "caption_fonts_dir",
+        "whisper_language",
         mode="before",
     )
     @classmethod

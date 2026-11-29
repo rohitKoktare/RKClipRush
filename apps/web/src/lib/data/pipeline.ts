@@ -196,6 +196,7 @@ const clipRowSchema = z.object({
   end_seconds: numeric,
   target_duration: z.literal(CLIP_DURATIONS),
   status: z.enum(CLIP_STATUSES),
+  thumbnail_path: z.string().nullable(),
   created_at: z.string(),
   caption_templates: z.object({ key: z.string() }).nullable(),
 });
@@ -213,11 +214,12 @@ function toClip(raw: unknown): Clip {
     status: r.status,
     captionPresetKey: r.caption_templates?.key ?? "bold-pop",
     createdAt: r.created_at,
+    thumbnailPath: r.thumbnail_path,
   };
 }
 
 const CLIP_COLUMNS =
-  "id, project_id, candidate_id, title, start_seconds, end_seconds, target_duration, status, created_at, caption_templates(key)";
+  "id, project_id, candidate_id, title, start_seconds, end_seconds, target_duration, status, thumbnail_path, created_at, caption_templates(key)";
 
 export async function listClips(projectId?: string): Promise<Sourced<Clip[]>> {
   const supabase = await createSupabaseServerClient();

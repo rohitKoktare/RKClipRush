@@ -30,7 +30,14 @@ export const jobStatusResponseSchema = z.object({
 export type JobStatusResponse = z.infer<typeof jobStatusResponseSchema>;
 
 /** Job types a user may start from the UI. Pipeline-internal types are started by the worker. */
-export const USER_STARTABLE_JOB_TYPES = ["metadata_fetch", "retention_fetch", "public_discovery"] as const;
+export const USER_STARTABLE_JOB_TYPES = [
+  "metadata_fetch",
+  "retention_fetch",
+  "public_discovery",
+  "media_extract",
+  "caption_generate",
+  "clip_render",
+] as const;
 export type UserStartableJobType = (typeof USER_STARTABLE_JOB_TYPES)[number];
 
 export const startProjectJobRequestSchema = z.object({
@@ -38,5 +45,7 @@ export const startProjectJobRequestSchema = z.object({
   type: z.enum(USER_STARTABLE_JOB_TYPES),
   /** Generated once per button render, so a double-click creates one job, not two. */
   requestId: z.uuid(),
+  /** The source video (media_extract) or clip (caption_generate, clip_render) the job works on. */
+  targetId: z.uuid().optional(),
 });
 export type StartProjectJobRequest = z.infer<typeof startProjectJobRequestSchema>;

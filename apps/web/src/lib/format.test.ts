@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formatDateTime, formatScore, formatTimestamp } from "./format";
+import { formatBytes, formatDateTime, formatScore, formatTimestamp } from "./format";
 
 describe("formatTimestamp", () => {
   it.each([
@@ -37,5 +37,23 @@ describe("formatDateTime", () => {
 
   it("handles invalid dates", () => {
     expect(formatDateTime("nope")).toBe("—");
+  });
+});
+
+describe("formatBytes", () => {
+  it.each([
+    [0, "0 B"],
+    [1023, "1023 B"],
+    [1536, "1.5 KB"],
+    [18_435_687, "17.6 MB"],
+    [5_000_000_000, "4.7 GB"],
+  ])("%s -> %s", (input, expected) => {
+    expect(formatBytes(input)).toBe(expected);
+  });
+
+  it("handles missing or invalid values", () => {
+    expect(formatBytes(null)).toBe("—");
+    expect(formatBytes(-5)).toBe("—");
+    expect(formatBytes(Number.NaN)).toBe("—");
   });
 });

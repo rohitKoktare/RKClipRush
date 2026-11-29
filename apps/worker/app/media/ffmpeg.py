@@ -1,17 +1,29 @@
-"""FFmpeg / FFprobe discovery.
+"""FFmpeg / FFprobe: discovery, probing, 9:16 planning and rendering.
 
-Only detection for now. Extraction, trimming and 9:16 rendering (Module E)
-build on this. Commands are always run with an argument list, never a shell
-string, so file names cannot inject commands.
+Commands are always run with an argument list, never a shell string, so file
+names and URLs cannot inject commands. Remote inputs (signed storage URLs) are
+restricted with -protocol_whitelist to plain file/http(s) access.
 """
 
 from __future__ import annotations
 
+import json
+import math
 import shutil
 import subprocess
+import tempfile
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
+from pathlib import Path
+from typing import Any
+
+from app.jobs.errors import PermanentJobError, RetryableJobError
+
+PROTOCOLS = "file,http,https,tcp,tls,crypto"
+OUT_W, OUT_H = 1080, 1920
 
 
+# -- discovery ---------------------------------------------------------------------
 @dataclass(frozen=True, slots=True)
 class ToolInfo:
     name: str
@@ -23,26 +35,305 @@ class ToolInfo:
         return self.path is not None and self.version is not None
 
 
-def detect_tool(name: str, timeout: float = 5.0) -> ToolInfo:
-    path = shutil.which(name)
+def detect_tool(name: str, configured: str | None = None, timeout: float = 5.0) -> ToolInfo:
+    path = configured or shutil.which(name)
     if path is None:
         return ToolInfo(name=name, path=None, version=None)
     try:
-        proc = subprocess.run(  # noqa: S603
-            [path, "-hide_banner", "-version"],
-            capture_output=True,
-            text=True,
-            timeout=timeout,
-            check=False,
+        proc = subprocess.run(  # noqa: S603 - fixed binary, argument list only
+            [path, "-hide_banner", "-version"], capture_output=True, text=True, timeout=timeout, check=False
         )
     except (OSError, subprocess.TimeoutExpired):
         return ToolInfo(name=name, path=path, version=None)
     first_line = proc.stdout.splitlines()[0] if proc.stdout else ""
-    # "ffmpeg version 7.1 Copyright ..." -> "7.1"
     parts = first_line.split()
     version = parts[2] if len(parts) >= 3 and parts[1] == "version" else None
     return ToolInfo(name=name, path=path, version=version)
 
 
-def detect_media_tools() -> dict[str, ToolInfo]:
-    return {name: detect_tool(name) for name in ("ffmpeg", "ffprobe")}
+def detect_media_tools(ffmpeg: str | None = None, ffprobe: str | None = None) -> dict[str, ToolInfo]:
+    return {"ffmpeg": detect_tool("ffmpeg", ffmpeg), "ffprobe": detect_tool("ffprobe", ffprobe)}
+
+
+# -- probing -----------------------------------------------------------------------
+@dataclass(frozen=True, slots=True)
+class MediaInfo:
+    duration_seconds: float
+    width: int | None
+    height: int | None
+    fps: float | None
+    video_codec: str | None
+    audio_codec: str | None
+
+    @property
+    def has_video(self) -> bool:
+        return self.width is not None and self.height is not None
+
+
+def _fps(rate: str | None) -> float | None:
+    if not rate or "/" not in rate:
+        return None
+    num, _, den = rate.partition("/")
+    try:
+        value = float(num) / float(den)
+    except (ValueError, ZeroDivisionError):
+        return None
+    return round(value, 3) if value > 0 else None
+
+
+def parse_probe(data: Mapping[str, Any]) -> MediaInfo:
+    streams = data.get("streams") or []
+    video = next((s for s in streams if s.get("codec_type") == "video"), None)
+    audio = next((s for s in streams if s.get("codec_type") == "audio"), None)
+    raw_duration = (data.get("format") or {}).get("duration") or (video or {}).get("duration")
+    try:
+        duration = float(raw_duration or 0)
+    except (TypeError, ValueError):
+        duration = 0.0
+    return MediaInfo(
+        duration_seconds=duration if math.isfinite(duration) else 0.0,
+        width=int(video["width"]) if video and video.get("width") else None,
+        height=int(video["height"]) if video and video.get("height") else None,
+        fps=_fps((video or {}).get("avg_frame_rate")) or _fps((video or {}).get("r_frame_rate")),
+        video_codec=(video or {}).get("codec_name"),
+        audio_codec=(audio or {}).get("codec_name"),
+    )
+
+
+def _input_args(source: str) -> list[str]:
+    return ["-protocol_whitelist", PROTOCOLS] if "://" in source else []
+
+
+def probe(ffprobe: str, source: str, timeout: float = 120.0) -> MediaInfo:
+    cmd = [
+        ffprobe,
+        "-v",
+        "error",
+        *_input_args(source),
+        "-print_format",
+        "json",
+        "-show_format",
+        "-show_streams",
+        source,
+    ]
+    try:
+        proc = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout, check=False)  # noqa: S603
+    except subprocess.TimeoutExpired as exc:
+        raise RetryableJobError("ffprobe timed out reading the source.", code="ffprobe_timeout") from exc
+    if proc.returncode != 0:
+        raise PermanentJobError(
+            f"ffprobe could not read this file: {proc.stderr.strip()[-300:]}", code="unreadable_media"
+        )
+    return parse_probe(json.loads(proc.stdout or "{}"))
+
+
+# -- 9:16 planning -----------------------------------------------------------------
+def _even(value: float) -> int:
+    """Largest even integer <= value, at least 2 (a size)."""
+    return max(2, int(value) // 2 * 2)
+
+
+def _even_offset(value: float) -> int:
+    """Largest even integer <= value, at least 0 (a position)."""
+    return max(0, int(value) // 2 * 2)
+
+
+def plan_crop(width: int, height: int, center_x: float = 0.5) -> tuple[int, int, int, int]:
+    """Largest 9:16 window inside the frame: (crop_w, crop_h, x, y), all even.
+
+    `center_x` in [0, 1] slides the window across the frame (0 = left edge).
+    Sources already narrower than 9:16 are cropped vertically instead.
+    """
+    center_x = min(1.0, max(0.0, center_x))
+    if width * OUT_H >= height * OUT_W:  # wider than 9:16: use full height
+        crop_h = _even(height)
+        crop_w = min(_even(height * OUT_W / OUT_H), _even(width))
+    else:  # narrower than 9:16: use full width
+        crop_w = _even(width)
+        crop_h = min(_even(width * OUT_H / OUT_W), _even(height))
+    x = _even_offset((width - crop_w) * center_x) if width > crop_w else 0
+    y = _even_offset((height - crop_h) / 2) if height > crop_h else 0
+    return crop_w, crop_h, x, y
+
+
+def output_fps(source_fps: float | None) -> int:
+    """Spec: 30 or 60 fps depending on the source."""
+    return 60 if source_fps is not None and source_fps >= 50 else 30
+
+
+def _escape(value: str, chars: str) -> str:
+    return "".join("\\" + c if c in chars else c for c in value)
+
+
+def escape_filter_value(value: str) -> str:
+    """Escapes a path for a filter option inside -filter_complex.
+
+    ffmpeg parses the graph twice: first the graph syntax (brackets, commas,
+    semicolons), then each filter's `key=value:key=value` options (colons).
+    A Windows path such as C:/fonts therefore needs escaping at both levels,
+    innermost first.
+    """
+    path = value.replace("\\", "/")
+    option_level = _escape(path, "\\:'")  # filter option syntax: key=value:key=value
+    return _escape(option_level, "\\'[],;")  # filtergraph syntax
+
+
+def build_video_filter(
+    *,
+    mode: str,
+    width: int,
+    height: int,
+    center_x: float,
+    fps: int,
+    ass_name: str | None,
+    fonts_dir: str | None,
+) -> str:
+    """Filter graph that produces a 1080x1920 frame with optional burned-in captions.
+
+    mode "fill": crop a 9:16 window out of the frame and scale it up (sharp, loses the sides).
+    mode "fit":  keep the whole frame, centred over a blurred copy of itself.
+    """
+    if mode == "fit":
+        graph = (
+            f"[0:v]split[a][b];"
+            f"[a]scale={OUT_W}:{OUT_H}:force_original_aspect_ratio=increase,crop={OUT_W}:{OUT_H},boxblur=24:6[bg];"
+            f"[b]scale={OUT_W}:-2:flags=lanczos[fg];"
+            f"[bg][fg]overlay=(W-w)/2:(H-h)/2,fps={fps}"
+        )
+    elif mode == "fill":
+        cw, ch, x, y = plan_crop(width, height, center_x)
+        graph = f"[0:v]crop={cw}:{ch}:{x}:{y},scale={OUT_W}:{OUT_H}:flags=lanczos,fps={fps}"
+    else:
+        raise ValueError("mode must be 'fill' or 'fit'")
+    if ass_name:
+        subs = f"subtitles=filename={escape_filter_value(ass_name)}"
+        if fonts_dir:
+            subs += f":fontsdir={escape_filter_value(fonts_dir)}"
+        graph += f",{subs}"
+    return graph + ",format=yuv420p[v]"
+
+
+# -- running -----------------------------------------------------------------------
+def run_ffmpeg(
+    ffmpeg: str,
+    args: list[str],
+    *,
+    cwd: Path | None = None,
+    duration_seconds: float | None = None,
+    on_progress: Callable[[float], None] | None = None,
+    timeout: float = 3600.0,
+) -> None:
+    """Runs ffmpeg and reports progress as a 0..1 fraction of `duration_seconds`."""
+    cmd = [ffmpeg, "-hide_banner", "-nostdin", "-loglevel", "error", "-progress", "pipe:1", "-nostats", *args]
+    with tempfile.TemporaryFile() as err:
+        try:
+            proc = subprocess.Popen(  # noqa: S603
+                cmd, cwd=cwd, stdout=subprocess.PIPE, stderr=err, text=True
+            )
+        except OSError as exc:
+            raise PermanentJobError(f"Could not start ffmpeg: {exc}", code="ffmpeg_missing") from exc
+        try:
+            assert proc.stdout is not None
+            for line in proc.stdout:
+                key, _, value = line.strip().partition("=")
+                if key == "out_time_us" and on_progress and duration_seconds and value.lstrip("-").isdigit():
+                    on_progress(min(1.0, max(0.0, int(value) / 1_000_000 / duration_seconds)))
+            proc.wait(timeout=timeout)
+        except subprocess.TimeoutExpired as exc:
+            proc.kill()
+            raise PermanentJobError("ffmpeg timed out.", code="ffmpeg_timeout") from exc
+        if proc.returncode != 0:
+            err.seek(0)
+            tail = err.read().decode(errors="replace").strip()[-500:]
+            raise PermanentJobError(f"ffmpeg failed: {tail}", code="ffmpeg_failed")
+
+
+def extract_audio(
+    ffmpeg: str, source: str, start: float, duration: float, out_wav: Path, *, timeout: float = 600.0
+) -> None:
+    """16 kHz mono PCM, the format speech recognition expects."""
+    args = [
+        *_input_args(source),
+        "-ss",
+        f"{start:.3f}",
+        "-i",
+        source,
+        "-t",
+        f"{duration:.3f}",
+        "-vn",
+        "-ac",
+        "1",
+        "-ar",
+        "16000",
+        "-c:a",
+        "pcm_s16le",
+        "-y",
+        str(out_wav),
+    ]
+    run_ffmpeg(ffmpeg, args, timeout=timeout)
+
+
+def render_short(
+    ffmpeg: str,
+    source: str,
+    out_mp4: Path,
+    *,
+    start: float,
+    duration: float,
+    video_filter: str,
+    cwd: Path,
+    on_progress: Callable[[float], None] | None = None,
+) -> None:
+    """H.264 + AAC MP4, faststart, 1080x1920."""
+    args = [
+        *_input_args(source),
+        "-ss",
+        f"{start:.3f}",
+        "-i",
+        source,
+        "-t",
+        f"{duration:.3f}",
+        "-filter_complex",
+        video_filter,
+        "-map",
+        "[v]",
+        "-map",
+        "0:a:0?",
+        "-c:v",
+        "libx264",
+        "-preset",
+        "veryfast",
+        "-crf",
+        "20",
+        "-profile:v",
+        "high",
+        "-c:a",
+        "aac",
+        "-b:a",
+        "160k",
+        "-ar",
+        "48000",
+        "-movflags",
+        "+faststart",
+        "-y",
+        str(out_mp4),
+    ]
+    run_ffmpeg(ffmpeg, args, cwd=cwd, duration_seconds=duration, on_progress=on_progress)
+
+
+def make_thumbnail(ffmpeg: str, video: Path, out_jpg: Path, at_seconds: float) -> None:
+    args = [
+        "-ss",
+        f"{at_seconds:.3f}",
+        "-i",
+        str(video),
+        "-frames:v",
+        "1",
+        "-vf",
+        "scale=360:-2",
+        "-q:v",
+        "4",
+        "-y",
+        str(out_jpg),
+    ]
+    run_ffmpeg(ffmpeg, args, timeout=120.0)

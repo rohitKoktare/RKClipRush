@@ -27,6 +27,8 @@ MAPPING: dict[str, tuple[type[StrEnum], str]] = {
     "HIGHLIGHT_CATEGORIES": (enums.HighlightCategory, "highlight_category"),
     "REVIEW_STATUSES": (enums.ReviewStatus, "review_status"),
     "CLIP_STATUSES": (enums.ClipStatus, "clip_status"),
+    "SOURCE_VIDEO_STATUSES": (enums.SourceVideoStatus, "source_video_status"),
+    "RIGHTS_BASES": (enums.RightsBasis, "rights_basis"),
     "EXPORT_KINDS": (enums.ExportKind, "export_kind"),
     "EXPORT_STATUSES": (enums.ExportStatus, "export_status"),
 }

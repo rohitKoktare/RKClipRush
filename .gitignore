@@ -32,3 +32,6 @@ supabase/.temp/
 Thumbs.db
 *.log
 .vercel
+
+# Local caption fonts (copied from the OS for development; the Docker image installs Inter)
+.fonts/

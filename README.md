@@ -2,7 +2,9 @@
 
 Turn long gaming livestreams into vertical Shorts. ClipRush finds the moments worth clipping (starting with GTA-style gameplay), ranks them, and produces 1080 × 1920 clips with animated captions.
 
-> **Status: Milestone 1, Replay Intelligence prototype (v0.2).** YouTube metadata, Google OAuth channel connection and audience-retention analysis are implemented and tested against mocked Google APIs. They have **not yet been run against live Google or Supabase accounts**. Uploads, AI analysis, rendering and export are **not implemented yet**. Screens that show sample data say so with a "Sample data" banner. See [Implemented vs remaining](#implemented-vs-remaining).
+> **Status: v0.3, you can make shorts.** Upload a video you are authorised to use, pick a moment, generate word-timed captions, style them, and render a 1080×1920 MP4 you can download. This works end to end on a local stack. **Not yet verified on very large (multi-GB) uploads or on hosted Supabase.** The earlier milestones below also remain.
+>
+> **Milestone 1, Replay Intelligence prototype (v0.2).** YouTube metadata, Google OAuth channel connection and audience-retention analysis are implemented and tested against mocked Google APIs. They have **not yet been run against live Google or Supabase accounts**. Uploads, AI analysis, rendering and export are **not implemented yet**. Screens that show sample data say so with a "Sample data" banner. See [Implemented vs remaining](#implemented-vs-remaining).
 
 ## How it works
 
@@ -83,4 +85,12 @@ Full command list, including linting the worker and verifying migrations, is in 
 - Web → worker job dispatch, with reconciliation of jobs stuck in `queued`.
 - A retention chart (hover/keyboard crosshair), a rewatched-segments table, and live job progress.
 
-**Not implemented yet:** authorised uploads, FFmpeg processing, AI detection, transcription, scoring jobs, highlight review actions, clip rendering, caption burn-in, export, billing. See the milestone plan in [docs/PRD.md](docs/PRD.md#milestones).
+**Shorts (v0.3)**
+- **Upload** a source video from the browser to private storage, with a progress bar and a rights confirmation (own content, licensed, or written permission). The worker probes it with FFprobe.
+- **Create a short** from any discovered moment or detected highlight, or trim your own range (3 to 60 s; 15/30/45/60 s targets).
+- **Framing for 9:16:** *Fill* crops a 9:16 window you can slide left or right; *Fit* keeps the whole frame over a blurred copy of itself.
+- **Captions** from the speech in your video using open-source Whisper (no API key), with word-level timing. Edit the text, pick one of three presets (Bold Pop, Clean Subtitle, Neon Karaoke) and adjust size, position, colours, outline, words per line and animation (plain, pop-in, karaoke).
+- **Live preview** plays the real video with the captions drawn at the render's size and position.
+- **Render** with FFmpeg to 1080×1920 H.264 + AAC MP4 (30 or 60 fps depending on the source), with a thumbnail, then **download** it.
+
+**Not implemented yet:** resumable uploads for multi-GB files, batch ZIP export, audio/visual AI detection on the uploaded file, custom saved caption templates, billing, FFmpeg processing, AI detection, transcription, scoring jobs, highlight review actions, clip rendering, caption burn-in, export, billing. See the milestone plan in [docs/PRD.md](docs/PRD.md#milestones).

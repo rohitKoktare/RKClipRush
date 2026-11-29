@@ -52,12 +52,12 @@ The first use case is GTA 6 livestreams. The product starts as a personal creato
 | 0 | **Project Foundation**: monorepo, schema + RLS, job queue, worker skeleton, UI shell, docs | ✅ Done |
 | 1 | **Replay Intelligence prototype**: Data API metadata job; Google OAuth + encrypted token storage; `retention_fetch` job storing `retention_points` and `video_signals`; retention chart with detected spikes; web → worker dispatch with outbox reconciliation | ✅ Built; tested against mocked Google APIs, **not yet run against live Google/Supabase** |
 | 1b | **Public Video Discovery**: moments in any public video from comment timestamps and chapters (official API, no video file) | ✅ Built; tested with mocked YouTube responses |
-| 2 | Authorised uploads: resumable uploads, storage adapter (Supabase / S3-compatible), rights attestation, ffprobe validation | Next |
+| 2 | Authorised uploads: browser upload with progress, rights attestation, ffprobe validation | ✅ Built (single-request upload, tested at 18 MB). **Resumable uploads and the S3/R2 adapter still to do** for multi-GB files |
 | 3 | Media extraction and AI analysis: audio energy, transcription, pluggable vision provider, candidate generation | |
 | 4 | Scoring job and highlight review actions | |
-| 5 | Clip rendering (FFmpeg 9:16, H.264, thumbnails) | |
-| 6 | Captions: word timing, ASS burn-in, editor persistence, custom templates | |
-| 7 | Export (single + ZIP, signed URLs, expiry) | |
+| 5 | Clip rendering (FFmpeg 9:16, H.264, thumbnails) | ✅ Built and tested with real FFmpeg; fill and fit framing |
+| 6 | Captions: word timing, ASS burn-in, editor persistence, custom templates | ✅ Whisper word timing, ASS burn-in, saved editing, 3 presets. **Custom saved templates still to do** |
+| 7 | Export (single + ZIP, signed URLs, expiry) | Single download with signed URL ✅. **Batch ZIP and expiry still to do** |
 | 8 | SaaS: teams, billing, quotas, onboarding | |
 
 ## Non-goals (for now)
