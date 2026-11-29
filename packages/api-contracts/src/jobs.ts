@@ -37,6 +37,7 @@ export const USER_STARTABLE_JOB_TYPES = [
   "media_extract",
   "caption_generate",
   "clip_render",
+  "highlight_detect",
 ] as const;
 export type UserStartableJobType = (typeof USER_STARTABLE_JOB_TYPES)[number];
 

@@ -86,7 +86,8 @@ Full command list, including linting the worker and verifying migrations, is in 
 - A retention chart (hover/keyboard crosshair), a rewatched-segments table, and live job progress.
 
 **Shorts (v0.3)**
-- **Upload** a source video from the browser to private storage, with a progress bar and a rights confirmation (own content, licensed, or written permission). The worker probes it with FFprobe.
+- **Upload** a source video from the browser to private storage, with a rights confirmation (own content, licensed, or written permission). Uploads are resumable: pause and resume, they continue after a dropped connection, and choosing the same file after closing the tab picks up where it stopped. The worker probes it with FFprobe.
+- **Find moments in the video**: the worker listens to the whole upload for sudden loud moments, then measures on-screen motion around them, and ranks the best 10 with a score breakdown (about a minute for a 15 to 20 minute video). It measures sound and motion, not what happens, so review before posting.
 - **Create a short** from any discovered moment or detected highlight, or trim your own range (3 to 60 s; 15/30/45/60 s targets).
 - **Framing for 9:16:** *Fill* crops a 9:16 window you can slide left or right; *Balanced* (recommended) shows a larger 4:5 window over a blurred copy, enlarged less so it stays sharper; *Fit* keeps the whole frame. Renders are sharpened to match the enlargement, encoded at high quality and loudness-normalised for YouTube.
 - **Captions** from the speech in your video using open-source Whisper (no API key), with word-level timing. Render adds them automatically if there are none. Footage with no speech (music or game sounds only) gets no automatic captions, so you can add your own with **Add caption**. Edit the text and timing, pick one of three presets (Bold Pop, Clean Subtitle, Neon Karaoke) and adjust size, position, colours, outline, words per line and animation (plain, pop-in, karaoke).

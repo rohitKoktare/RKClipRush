@@ -50,6 +50,13 @@ class FakeRepo:
     def get_audio_track(self, track_id: str) -> dict[str, Any] | None:
         return self.audio_tracks.get(track_id)
 
+    media_candidates: list[tuple[dict[str, Any], list[dict[str, Any]]]] = field(default_factory=list)
+
+    def replace_media_candidates(
+        self, project_id: str, items: list[tuple[dict[str, Any], list[dict[str, Any]]]]
+    ) -> None:
+        self.media_candidates = [(row, scores) for row, scores in items if row["project_id"] == project_id]
+
     def get_project(self, project_id: str) -> dict[str, Any] | None:
         return self.projects.get(project_id)
 

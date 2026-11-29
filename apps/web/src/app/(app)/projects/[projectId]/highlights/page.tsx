@@ -2,7 +2,7 @@ import { Suspense } from "react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { CheckIcon, PencilIcon, SearchIcon, XIcon } from "lucide-react";
+import { AudioWaveformIcon, CheckIcon, PencilIcon, SearchIcon, XIcon } from "lucide-react";
 import { computeHighlightScore } from "@cliprush/shared-types";
 import { AutoRefresh } from "@/components/auto-refresh";
 import { CreateShortButton } from "@/components/jobs/create-short-button";
@@ -58,6 +58,8 @@ async function Highlights({ params }: { params: PageProps<"/projects/[projectId]
   const discoveryRunning = jobs.some(
     (j) => j.type === "public_discovery" && (j.status === "queued" || j.status === "running"),
   );
+  const detectJob = jobs.find((j) => j.type === "highlight_detect");
+  const detectRunning = detectJob?.status === "queued" || detectJob?.status === "running";
 
   const discovered = candidates.filter((c) => c.detector === "comment_timestamps");
   const analysed = candidates.filter((c) => c.detector !== "comment_timestamps");
@@ -80,10 +82,10 @@ async function Highlights({ params }: { params: PageProps<"/projects/[projectId]
       />
       {source === "mock" ? (
         <MockDataBanner>
-          These highlights are sample data. Detection (Module C) and the review actions are not implemented yet.
+          These highlights are sample data. Configure Supabase and upload a video to find real moments. Approve and reject are not built yet.
         </MockDataBanner>
       ) : null}
-      <AutoRefresh active={source !== "mock" && discoveryRunning} />
+      <AutoRefresh active={source !== "mock" && (discoveryRunning || detectRunning)} />
       <ProjectNav projectId={project.id} active="highlights" />
 
       <section aria-labelledby="discovery-heading" className="mb-10 space-y-4">
@@ -119,11 +121,42 @@ async function Highlights({ params }: { params: PageProps<"/projects/[projectId]
         )}
       </section>
 
-      <h2 className="mb-4 text-lg font-semibold tracking-tight">Detected from the video file</h2>
+      <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <h2 className="text-lg font-semibold tracking-tight">Detected from the video file</h2>
+          <p className="max-w-3xl text-sm text-muted-foreground">
+            Finds sudden loud moments in your uploaded video, then checks how much is moving on screen around them. Scores
+            are relative to this video (0.95 means louder or busier than 95% of it). It measures sound and motion, not
+            what happens, so review before you post: a menu opening or a streamer shouting can rank high too.
+          </p>
+        </div>
+        <StartJobButton
+          projectId={project.id}
+          type="highlight_detect"
+          targetId={readySource?.id}
+          label={ranked.length > 0 ? "Find moments again" : "Find moments in the video"}
+          icon={<AudioWaveformIcon data-icon="inline-start" />}
+          variant="default"
+          disabledReason={
+            isDemo ? "Not available in demo mode." : readySource ? undefined : "Upload and process a video file first."
+          }
+        />
+      </div>
+      {detectJob && detectJob.status !== "succeeded" ? (
+        <p
+          className={`mb-4 text-sm ${detectJob.status === "failed" ? "text-destructive" : "text-muted-foreground"}`}
+          role={detectJob.status === "failed" ? "alert" : undefined}
+        >
+          {detectJob.status === "failed"
+            ? detectJob.errorMessage ?? "Finding moments failed."
+            : `${detectJob.stage ?? "Waiting for the worker"} · ${detectJob.progress}%`}
+        </p>
+      ) : null}
       {ranked.length === 0 ? (
         <Card>
           <CardContent className="py-12 text-center text-sm text-muted-foreground">
-            No highlights yet. They appear here after an authorised video file has been analysed.
+            No moments found from the video yet. Click Find moments in the video. It takes about a minute or two, mostly
+            spent looking at motion around the loudest moments.
           </CardContent>
         </Card>
       ) : (
@@ -157,8 +190,8 @@ async function Highlights({ params }: { params: PageProps<"/projects/[projectId]
                         <StatusBadge label={review.label} tone={review.tone} />
                         <span className="text-xs text-muted-foreground tabular-nums">
                           {formatTimestamp(candidate.startSeconds)}–{formatTimestamp(candidate.endSeconds)} ·{" "}
-                          {Math.round(candidate.endSeconds - candidate.startSeconds)}s · confidence{" "}
-                          {Math.round(candidate.confidence * 100)}%
+                          {Math.round(candidate.endSeconds - candidate.startSeconds)}s
+                          {candidate.detector === "media_signals" ? null : ` · confidence ${Math.round(candidate.confidence * 100)}%`}
                         </span>
                       </div>
                       <h2 className="font-medium">{candidate.title}</h2>

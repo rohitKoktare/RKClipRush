@@ -10,6 +10,7 @@ Supabase Postgres 17. Schema source: [`supabase/migrations/`](../supabase/migrat
 | `20261129000000_public_discovery.sql` | `public_discovery` job type and discovery details on candidates |
 | `20261130000000_audio.sql` | `audio_tracks` music library, `clips.audio` mix settings, private `audio-tracks` bucket |
 | `20261130000100_caption_voiceover.sql` | `captions.voiceover`: whether the voiceover speaks a caption (default false) |
+| `20261130000200_highlight_detect.sql` | `highlight_detect` job type (highlights from sound and motion) |
 
 ## Ownership model
 

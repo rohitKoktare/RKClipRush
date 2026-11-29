@@ -85,6 +85,10 @@ Score = weighted, re-normalised blend of: mentions (35%, at most 3 per commenter
 
 The score measures **audience interest, not proof of what happens on screen**. Categories are guessed from comment wording, labelled unverified, and no confidence value is stored. Only short comment snippets and counts are kept (no usernames). A candidate needs at least two different commenters. This path is separate from the retention path (own channel) and the two can be combined later.
 
+## Highlights from the video file
+
+`highlight_detect` (ADR 0013) finds moments in an uploaded video in two stages: loudness of the whole audio track compared with the minute around it (cheap: seconds), then motion measured only around the 16 loudest peaks and at 12 reference points (decoding video is the expensive part, so this keeps the cost roughly constant for long streams). Signal scores are percentiles within the video and go through the shared scoring engine with replay, retention and dialogue marked unavailable. The best 10 are stored as `highlight_candidates` (detector `media_signals`) with per-signal `highlight_scores`, and the Highlights page ranks them with **Create short** buttons. Measured: about 45 s for a 16.6-minute 720p H.264 video, about 73 s for an 18.8-minute 1080p VP9 one.
+
 ## Making a short
 
 ```

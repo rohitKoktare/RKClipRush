@@ -57,6 +57,9 @@ class Repository(Protocol):
     def upsert_video_signals(self, rows: list[dict[str, Any]]) -> None: ...
     def list_stale_queued_jobs(self, older_than_seconds: int, limit: int = 50) -> list[dict[str, Any]]: ...
     def replace_discovery_candidates(self, project_id: str, rows: list[dict[str, Any]]) -> None: ...
+    def replace_media_candidates(
+        self, project_id: str, items: list[tuple[dict[str, Any], list[dict[str, Any]]]]
+    ) -> None: ...
     def get_source_video(self, source_video_id: str) -> dict[str, Any] | None: ...
     def update_source_video(self, source_video_id: str, fields: dict[str, Any]) -> None: ...
     def get_clip(self, clip_id: str) -> dict[str, Any] | None: ...
@@ -245,6 +248,37 @@ class SupabaseRepository:
         )
         if rows:
             self._request("POST", "highlight_candidates", json=rows, prefer="return=minimal")
+
+    def replace_media_candidates(
+        self, project_id: str, items: list[tuple[dict[str, Any], list[dict[str, Any]]]]
+    ) -> None:
+        """Replaces this project's candidates found from the video file, with their per-signal scores.
+
+        Each item is (candidate row, score rows without candidate_id). Old candidates' scores go
+        with them (foreign key cascade); shorts made from them keep working (candidate_id set null).
+        """
+        self._request(
+            "DELETE",
+            "highlight_candidates",
+            params={"project_id": f"eq.{project_id}", "detector": "eq.media_signals"},
+            prefer="return=minimal",
+        )
+        if not items:
+            return
+        created = self._request(
+            "POST",
+            "highlight_candidates",
+            params={"select": "id"},
+            json=[row for row, _ in items],
+            prefer="return=representation",
+        )
+        scores = [
+            {**score, "candidate_id": row["id"]}
+            for row, (_, rows) in zip(created, items, strict=True)
+            for score in rows
+        ]
+        if scores:
+            self._request("POST", "highlight_scores", json=scores, prefer="return=minimal")
 
     # -- sources, clips, captions ---------------------------------------------------
     def get_source_video(self, source_video_id: str) -> dict[str, Any] | None:

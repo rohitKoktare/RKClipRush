@@ -35,6 +35,7 @@ export const JOB_TYPES = [
   "caption_generate",
   "export_bundle",
   "public_discovery",
+  "highlight_detect",
 ] as const;
 export type JobType = (typeof JOB_TYPES)[number];
 

@@ -37,6 +37,7 @@ class JobType(StrEnum):
     CAPTION_GENERATE = "caption_generate"
     EXPORT_BUNDLE = "export_bundle"
     PUBLIC_DISCOVERY = "public_discovery"
+    HIGHLIGHT_DETECT = "highlight_detect"
 
 
 class JobStatus(StrEnum):

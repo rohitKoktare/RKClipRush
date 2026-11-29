@@ -14,5 +14,6 @@
 | [0010](0010-source-access-via-signed-urls.md) | Source videos are cached locally for processing (amended) |
 | [0011](0011-audio-music-and-voiceover.md) | Background music and voiceover rendered by the worker with Piper |
 | [0012](0012-resumable-uploads.md) | Source videos are uploaded with resumable (TUS) uploads |
+| [0013](0013-highlights-from-sound-and-motion.md) | Find highlights in the video file from sound first, then motion around it |
 
 New ADR: copy the format, use the next number, and never rewrite an accepted ADR. Supersede it with a new one instead.

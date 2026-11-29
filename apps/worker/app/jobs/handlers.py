@@ -14,6 +14,7 @@ from app.domain.enums import JobType
 from app.jobs.context import JobContext
 from app.jobs.discovery_job import public_discovery
 from app.jobs.errors import PermanentJobError
+from app.jobs.highlight_job import highlight_detect
 from app.jobs.media_jobs import caption_generate, clip_render, media_extract
 from app.jobs.youtube_jobs import metadata_fetch, retention_fetch
 from app.media.ffmpeg import detect_media_tools
@@ -55,4 +56,5 @@ HANDLERS: Mapping[JobType, Handler] = {
     JobType.MEDIA_EXTRACT: media_extract,
     JobType.CAPTION_GENERATE: caption_generate,
     JobType.CLIP_RENDER: clip_render,
+    JobType.HIGHLIGHT_DETECT: highlight_detect,
 }

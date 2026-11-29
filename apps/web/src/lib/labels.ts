@@ -33,6 +33,7 @@ export const JOB_TYPE_LABELS: Record<JobType, string> = {
   metadata_fetch: "Fetch YouTube metadata",
   retention_fetch: "Replay intelligence",
   media_extract: "Process source video",
+  highlight_detect: "Find moments in the video",
   ai_analysis: "AI highlight detection",
   highlight_scoring: "Highlight scoring",
   clip_render: "Clip rendering",

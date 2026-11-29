@@ -95,3 +95,29 @@ def test_render_reads_every_column_it_needs() -> None:
     assert {"audio_codec", "size_bytes", "width", "height", "fps", "duration_seconds"} <= source_cols
     assert {"organization_id", "storage_bucket", "storage_path", "duration_seconds"} <= track_cols
     assert seen[2].url.path == "/rest/v1/audio_tracks"
+
+
+def test_replace_media_candidates_links_scores_to_the_new_rows() -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.method == "POST" and request.url.path.endswith("highlight_candidates"):
+            return httpx.Response(201, json=[{"id": "c1"}, {"id": "c2"}])
+        return httpx.Response(204)
+
+    repo, seen = repo_with(handler)
+    items = [
+        ({"project_id": "p", "title": "a"}, [{"signal_type": "audio_excitement", "score": 0.9}]),
+        ({"project_id": "p", "title": "b"}, [{"signal_type": "audio_excitement", "score": 0.8}]),
+    ]
+    repo.replace_media_candidates("p", items)
+    delete, insert, scores = seen
+    assert delete.method == "DELETE" and delete.url.params["detector"] == "eq.media_signals"
+    assert delete.url.params["project_id"] == "eq.p"
+    assert "return=representation" in insert.headers["Prefer"]
+    assert [s["candidate_id"] for s in decode_json(scores)] == ["c1", "c2"]
+    assert scores.url.path == "/rest/v1/highlight_scores"
+
+
+def test_replace_media_candidates_with_nothing_only_clears() -> None:
+    repo, seen = repo_with(lambda _r: httpx.Response(204))
+    repo.replace_media_candidates("p", [])
+    assert [r.method for r in seen] == ["DELETE"]

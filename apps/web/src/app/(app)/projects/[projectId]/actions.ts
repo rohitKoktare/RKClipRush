@@ -69,14 +69,17 @@ export async function startProjectJob(input: StartProjectJobRequest): Promise<St
 
   if (!targetId) return { ok: false, error: "Choose what to process." };
 
-  if (type === "media_extract") {
+  if (type === "media_extract" || type === "highlight_detect") {
     const { data: source } = await supabase
       .from("source_videos")
-      .select("id")
+      .select("id, status")
       .eq("id", targetId)
       .eq("project_id", projectId)
       .maybeSingle();
     if (!source) return { ok: false, error: "Source video not found." };
+    if (type === "highlight_detect" && (source as { status?: string }).status !== "ready") {
+      return { ok: false, error: "The video isn't ready yet. Wait for processing to finish." };
+    }
     return startJob(supabase, userId, p, type, requestId, { key: "sourceVideoId", id: targetId });
   }
 
