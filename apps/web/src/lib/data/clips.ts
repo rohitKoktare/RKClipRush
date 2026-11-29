@@ -215,19 +215,20 @@ const jobSchema = z.object({
   error_message: z.string().nullable(),
   queued_at: z.string(),
   finished_at: z.string().nullable(),
+  result: z.unknown().optional(),
 });
 
-/** Latest caption/render jobs for one clip, newest first. */
+/** Latest caption/render/script jobs for one clip, newest first. */
 export async function listClipJobs(clipId: string): Promise<ProcessingJob[]> {
   const supabase = await createSupabaseServerClient();
   if (!supabase) return [];
   const { data, error } = await supabase
     .from("processing_jobs")
-    .select("id, project_id, type, status, progress, stage, attempts, max_attempts, error_message, queued_at, finished_at")
+    .select("id, project_id, type, status, progress, stage, attempts, max_attempts, error_message, queued_at, finished_at, result")
     .eq("payload->>clipId", clipId)
-    .in("type", ["caption_generate", "clip_render"])
+    .in("type", ["caption_generate", "clip_render", "script_generate"])
     .order("created_at", { ascending: false })
-    .limit(6);
+    .limit(9);
   if (error) throw new Error(`Failed to load jobs: ${error.message}`);
   return (data ?? []).map((raw) => {
     const r = jobSchema.parse(raw);
@@ -243,6 +244,7 @@ export async function listClipJobs(clipId: string): Promise<ProcessingJob[]> {
       errorMessage: r.error_message,
       queuedAt: r.queued_at,
       finishedAt: r.finished_at,
+      result: r.result,
     };
   });
 }

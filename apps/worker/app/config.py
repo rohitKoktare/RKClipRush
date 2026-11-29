@@ -56,6 +56,17 @@ class Settings(BaseSettings):
     ] = Field(default="veryfast", alias="RENDER_PRESET")
     render_crf: int = Field(default=17, ge=12, le=28, alias="RENDER_CRF")
 
+    # AI voiceover scripts (optional). "anthropic" is paid per use (ANTHROPIC_API_KEY);
+    # "ollama" is a free local model (OLLAMA_URL / OLLAMA_MODEL); "none" turns the feature off.
+    script_provider: Literal["none", "anthropic", "ollama"] = Field(default="none", alias="SCRIPT_PROVIDER")
+    anthropic_api_key: SecretStr | None = Field(default=None, alias="ANTHROPIC_API_KEY")
+    script_model: str = Field(default="claude-opus-5-5", alias="SCRIPT_MODEL")
+    script_effort: Literal["low", "medium", "high"] = Field(default="low", alias="SCRIPT_EFFORT")
+    ollama_url: str = Field(default="http://127.0.0.1:11434", alias="OLLAMA_URL")
+    ollama_model: str = Field(default="llama3.2", alias="OLLAMA_MODEL")
+    # Scripts each workspace may generate per day (a cost guard for the paid provider).
+    script_daily_limit: int = Field(default=50, ge=0, le=10000, alias="SCRIPT_DAILY_LIMIT")
+
     # Local cache of source videos (fetched once, reused by every short). Evicts oldest when full.
     source_cache_dir: Path = Field(
         default=Path(tempfile.gettempdir()) / "cliprush-sources", alias="SOURCE_CACHE_DIR"
@@ -107,6 +118,7 @@ class Settings(BaseSettings):
         "ffprobe_path",
         "caption_fonts_dir",
         "whisper_language",
+        "anthropic_api_key",
         mode="before",
     )
     @classmethod

@@ -11,6 +11,7 @@ Supabase Postgres 17. Schema source: [`supabase/migrations/`](../supabase/migrat
 | `20261130000000_audio.sql` | `audio_tracks` music library, `clips.audio` mix settings, private `audio-tracks` bucket |
 | `20261130000100_caption_voiceover.sql` | `captions.voiceover`: whether the voiceover speaks a caption (default false) |
 | `20261130000200_highlight_detect.sql` | `highlight_detect` job type (highlights from sound and motion) |
+| `20261130000300_script_generate.sql` | `script_generate` job type (AI voiceover drafts; results live in the job) |
 
 ## Ownership model
 

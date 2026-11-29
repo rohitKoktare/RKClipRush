@@ -6,6 +6,7 @@
   GET  /ready           readiness: Redis, Supabase config, FFmpeg
   POST /jobs            enqueue a job                  (Bearer WORKER_API_SECRET)
   GET  /jobs/{job_id}   job status from Redis          (Bearer WORKER_API_SECRET)
+  GET  /capabilities    optional features configured    (Bearer WORKER_API_SECRET)
   POST /youtube/connections                   finish Google OAuth, store channel (Bearer)
   POST /youtube/connections/{id}/disconnect   revoke and delete stored tokens     (Bearer)
 
@@ -30,6 +31,7 @@ from redis.exceptions import RedisError
 
 from app import __version__
 from app.api.schemas import (
+    CapabilitiesResponse,
     ComponentStatus,
     ConnectYouTubeRequest,
     ConnectYouTubeResponse,
@@ -38,6 +40,7 @@ from app.api.schemas import (
     EnqueueJobResponse,
     JobStatusResponse,
     ReadinessResponse,
+    ScriptWriterCapability,
 )
 from app.config import Settings, get_settings
 from app.jobs.deps import Deps, build_deps
@@ -144,6 +147,24 @@ def create_app(
             max_attempts=body.max_attempts,
         )
         return EnqueueJobResponse(job_id=result.job_id, duplicate=result.duplicate)
+
+    @app.get(
+        "/capabilities",
+        response_model=CapabilitiesResponse,
+        response_model_by_alias=True,
+        dependencies=[Depends(require_secret)],
+    )
+    def capabilities(d: Annotated[Deps, Depends(get_deps)]) -> CapabilitiesResponse:
+        """Optional features and whether they are configured, so the web app can explain what's off."""
+        writer = d.script_writer
+        return CapabilitiesResponse(
+            script_writer=ScriptWriterCapability(
+                available=writer is not None,
+                provider=writer.provider if writer else None,
+                model=writer.model if writer else None,
+                paid=writer is not None and writer.provider == "anthropic",
+            )
+        )
 
     @app.get(
         "/jobs/{job_id}",

@@ -38,8 +38,23 @@ export const USER_STARTABLE_JOB_TYPES = [
   "caption_generate",
   "clip_render",
   "highlight_detect",
+  "script_generate",
 ] as const;
 export type UserStartableJobType = (typeof USER_STARTABLE_JOB_TYPES)[number];
+
+/** Voiceover script tones; mirrored by TONES in apps/worker/app/script/writer.py. */
+export const SCRIPT_TONES = ["hype", "funny", "dramatic", "informative", "chill"] as const;
+export type ScriptTone = (typeof SCRIPT_TONES)[number];
+
+/** A drafted script line, timed in seconds from the start of the short. */
+export const scriptLineSchema = z.object({ start: z.number(), end: z.number(), text: z.string() });
+export const scriptResultSchema = z.object({
+  lines: z.array(scriptLineSchema),
+  provider: z.string(),
+  model: z.string(),
+  tone: z.string().optional(),
+});
+export type ScriptResult = z.infer<typeof scriptResultSchema>;
 
 export const startProjectJobRequestSchema = z.object({
   projectId: z.uuid(),
@@ -50,5 +65,12 @@ export const startProjectJobRequestSchema = z.object({
   targetId: z.uuid().optional(),
   /** clip_render only: listen for speech and add captions first if the short has none. */
   autoCaptions: z.boolean().optional(),
+  /** script_generate only: what kind of voiceover to draft. */
+  script: z
+    .object({
+      tone: z.enum(SCRIPT_TONES),
+      hint: z.string().trim().max(300).optional(),
+    })
+    .optional(),
 });
 export type StartProjectJobRequest = z.infer<typeof startProjectJobRequestSchema>;

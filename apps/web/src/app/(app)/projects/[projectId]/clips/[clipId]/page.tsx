@@ -18,6 +18,7 @@ import {
 } from "@/lib/data/clips";
 import { getProject } from "@/lib/data/projects";
 import { CLIP_STATUS_META } from "@/lib/labels";
+import { getCapabilities } from "@/lib/worker-client";
 import { ClipEditor } from "./clip-editor";
 
 export const metadata: Metadata = { title: "Clip editor" };
@@ -41,12 +42,13 @@ async function ClipEditorContent({ params }: { params: PageProps<"/projects/[pro
   if (!project || !clip || clip.projectId !== project.id) notFound();
 
   const isDemo = source === "mock";
-  const [{ data: templates }, { data: sources }, captions, jobs, audioTracks] = await Promise.all([
+  const [{ data: templates }, { data: sources }, captions, jobs, audioTracks, capabilities] = await Promise.all([
     listCaptionTemplates(),
     listSourceVideos(projectId),
     listCaptions(clipId, clip.endSeconds - clip.startSeconds),
     listClipJobs(clipId),
     isDemo ? Promise.resolve([]) : listAudioTracks(project.organizationId),
+    getCapabilities(),
   ]);
   const sourceVideo = sources.find((s) => s.id === clip.sourceVideoId) ?? null;
   const rendered = clip.status === "rendered" ? clip.storagePath : null;
@@ -86,6 +88,7 @@ async function ClipEditorContent({ params }: { params: PageProps<"/projects/[pro
         projectId={project.id}
         organizationId={project.organizationId}
         audioTracks={audioTracks}
+        scriptWriter={capabilities.scriptWriter}
         templates={templates}
         source={sourceVideo}
         sourceUrl={sourceUrl}

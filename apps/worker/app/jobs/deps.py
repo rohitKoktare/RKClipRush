@@ -17,6 +17,7 @@ from app.jobs.errors import PermanentJobError
 from app.media.cache import SourceCache
 from app.media.ffmpeg import detect_media_tools
 from app.media.voice import PiperSpeaker, Speaker
+from app.script.writer import AnthropicWriter, OllamaWriter, ScriptWriter
 from app.security.token_cipher import TokenCipher
 from app.storage import Storage, SupabaseStorage
 from app.supabase_repo import Repository, SupabaseRepository
@@ -43,6 +44,7 @@ class Deps:
     source_cache: SourceCache | None = None
     transcriber: Transcriber | None = None
     speaker: Speaker | None = None
+    script_writer: ScriptWriter | None = None
     today: Callable[[], date] = field(default=_utc_today)
 
     def require_repo(self) -> Repository:
@@ -76,6 +78,13 @@ class Deps:
         if self.speaker is None:
             raise _not_configured("Voiceover", "piper-tts")
         return self.speaker
+
+    def require_script_writer(self) -> ScriptWriter:
+        if self.script_writer is None:
+            raise _not_configured(
+                "AI scripts", "SCRIPT_PROVIDER=anthropic with ANTHROPIC_API_KEY, or SCRIPT_PROVIDER=ollama"
+            )
+        return self.script_writer
 
     def require_ffmpeg(self) -> tuple[str, str]:
         """Paths of ffmpeg and ffprobe, or a clear error if either is missing."""
@@ -131,4 +140,16 @@ def build_deps(settings: Settings) -> Deps:
         source_cache=SourceCache(settings.source_cache_dir, int(settings.source_cache_max_gb * 1024**3)),
         transcriber=FasterWhisperTranscriber(settings.whisper_model),
         speaker=PiperSpeaker(settings.voices_dir),
+        script_writer=build_script_writer(settings),
     )
+
+
+def build_script_writer(settings: Settings) -> ScriptWriter | None:
+    """The configured script provider, or None when the feature is off or missing its key."""
+    if settings.script_provider == "anthropic" and settings.anthropic_api_key:
+        return AnthropicWriter(
+            settings.anthropic_api_key.get_secret_value(), settings.script_model, settings.script_effort
+        )
+    if settings.script_provider == "ollama":
+        return OllamaWriter(settings.ollama_url, settings.ollama_model)
+    return None

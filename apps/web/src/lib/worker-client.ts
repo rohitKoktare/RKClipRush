@@ -48,6 +48,33 @@ async function call(path: string, body: unknown, timeoutMs = 10_000): Promise<Re
   return res;
 }
 
+export interface WorkerCapabilities {
+  scriptWriter: { available: boolean; provider: string | null; model: string | null; paid: boolean };
+}
+
+const OFF: WorkerCapabilities = { scriptWriter: { available: false, provider: null, model: null, paid: false } };
+
+/** Optional worker features. Never throws: an unreachable worker reports everything as off. */
+export async function getCapabilities(): Promise<WorkerCapabilities> {
+  const config = getWorkerConfig();
+  if (!config) return OFF;
+  try {
+    const res = await fetch(`${config.url}/capabilities`, {
+      headers: { Authorization: `Bearer ${config.secret}` },
+      cache: "no-store",
+      signal: AbortSignal.timeout(3000),
+    });
+    if (!res.ok) return OFF;
+    const body = (await res.json()) as Partial<WorkerCapabilities>;
+    const s = body.scriptWriter;
+    return s && typeof s.available === "boolean"
+      ? { scriptWriter: { available: s.available, provider: s.provider ?? null, model: s.model ?? null, paid: Boolean(s.paid) } }
+      : OFF;
+  } catch {
+    return OFF;
+  }
+}
+
 export async function enqueueJob(request: EnqueueJobRequest): Promise<void> {
   await call("/jobs", request);
 }

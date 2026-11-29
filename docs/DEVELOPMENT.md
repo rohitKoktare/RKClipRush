@@ -154,6 +154,11 @@ Then: project → Overview → upload a video (tick the rights box) → wait for
 | `SOURCE_CACHE_MAX_GB` | `30` | Cache size limit; least recently used files are evicted |
 | `RENDER_PRESET` | `veryfast` | x264 preset. Slower presets make smaller files at the same quality, not sharper ones |
 | `RENDER_CRF` | `17` | Quality (12 to 28; lower is better and bigger) |
+| `SCRIPT_PROVIDER` | `none` | AI voiceover scripts: `anthropic` (paid, needs `ANTHROPIC_API_KEY`), `ollama` (free, local) or `none` |
+| `ANTHROPIC_API_KEY` | unset | Only for `SCRIPT_PROVIDER=anthropic`. Keep it in `.env`, never in git |
+| `SCRIPT_MODEL` / `SCRIPT_EFFORT` | `claude-opus-5-5` / `low` | Claude model and effort for scripts (see ADR 0014 for cost) |
+| `OLLAMA_URL` / `OLLAMA_MODEL` | `http://127.0.0.1:11434` / `llama3.2` | Local model for `SCRIPT_PROVIDER=ollama` |
+| `SCRIPT_DAILY_LIMIT` | `50` | Paid scripts per workspace per day |
 | `VOICES_DIR` | `<system temp>/cliprush-voices` | Where Piper voices are downloaded (Docker: `/models/piper`) |
 | `WORKER_RECONCILE_INTERVAL_SECONDS` | `30` | Re-enqueue `processing_jobs` rows stuck in `queued` |
 | `YOUTUBE_API_KEY` | unset | YouTube Data API v3 key (metadata) |
@@ -181,7 +186,7 @@ Generate a secret: `python -c "import secrets; print(secrets.token_urlsafe(48))"
 | Migrations + RLS on Postgres (no Docker) | `python -m venv .venv-db && .venv-db\Scripts\pip install -r supabase/tests/requirements.txt && .venv-db\Scripts\python supabase/tests/verify_migrations.py` |
 | Migrations on the real Supabase stack | `npx supabase db reset` |
 
-Current baseline: 170 TS tests, 288 Python tests (with FFmpeg installed; some skip without it, and the real-voice test needs `CLIPRUSH_TEST_VOICES_DIR`), 17 migration checks (including per-caption voiceover), clean ESLint/tsc/ruff/mypy (strict).
+Current baseline: 177 TS tests, 306 Python tests (with FFmpeg installed; some skip without it, and the real-voice test needs `CLIPRUSH_TEST_VOICES_DIR`), 17 migration checks (including per-caption voiceover), clean ESLint/tsc/ruff/mypy (strict).
 
 ## Conventions
 

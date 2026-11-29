@@ -50,6 +50,11 @@ class FakeRepo:
     def get_audio_track(self, track_id: str) -> dict[str, Any] | None:
         return self.audio_tracks.get(track_id)
 
+    jobs_today: int = 0
+
+    def count_jobs_since(self, organization_id: str, job_type: str, since_iso: str) -> int:
+        return self.jobs_today
+
     media_candidates: list[tuple[dict[str, Any], list[dict[str, Any]]]] = field(default_factory=list)
 
     def replace_media_candidates(

@@ -38,6 +38,7 @@ class JobType(StrEnum):
     EXPORT_BUNDLE = "export_bundle"
     PUBLIC_DISCOVERY = "public_discovery"
     HIGHLIGHT_DETECT = "highlight_detect"
+    SCRIPT_GENERATE = "script_generate"
 
 
 class JobStatus(StrEnum):

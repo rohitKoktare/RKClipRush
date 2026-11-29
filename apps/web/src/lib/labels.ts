@@ -34,6 +34,7 @@ export const JOB_TYPE_LABELS: Record<JobType, string> = {
   retention_fetch: "Replay intelligence",
   media_extract: "Process source video",
   highlight_detect: "Find moments in the video",
+  script_generate: "Write voiceover script",
   ai_analysis: "AI highlight detection",
   highlight_scoring: "Highlight scoring",
   clip_render: "Clip rendering",

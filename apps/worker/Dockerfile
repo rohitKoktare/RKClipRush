@@ -23,9 +23,9 @@ WORKDIR /srv
 
 COPY pyproject.toml ./
 COPY app ./app
-# [transcribe] adds faster-whisper (speech recognition) and [voice] adds Piper (text-to-speech).
-# Both are open source and run on CPU.
-RUN pip install ".[transcribe,voice]"
+# [transcribe] adds faster-whisper (speech recognition) and [voice] adds Piper (text-to-speech),
+# both open source on CPU. [ai] adds the Anthropic SDK for optional AI scripts (paid, off by default).
+RUN pip install ".[transcribe,voice,ai]"
 
 USER worker
 ENV WORKER_TEMP_DIR=/tmp/cliprush \

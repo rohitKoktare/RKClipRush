@@ -169,3 +169,12 @@ def test_disconnect_unknown_connection_is_404() -> None:
             headers=AUTH,
         )
     assert res.status_code == 404
+
+
+def test_capabilities_report_the_script_writer(client: TestClient) -> None:
+    assert client.get("/capabilities").status_code == 401
+    res = client.get("/capabilities", headers=AUTH)
+    assert res.status_code == 200
+    assert res.json() == {
+        "scriptWriter": {"available": False, "provider": None, "model": None, "paid": False}
+    }

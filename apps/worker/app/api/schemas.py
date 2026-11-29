@@ -64,6 +64,18 @@ class ComponentStatus(CamelModel):
     detail: str | None = None
 
 
+class ScriptWriterCapability(CamelModel):
+    available: bool
+    provider: str | None = None
+    model: str | None = None
+    #: True when using it costs money per script (the hosted API), so the UI can say so.
+    paid: bool = False
+
+
+class CapabilitiesResponse(CamelModel):
+    script_writer: ScriptWriterCapability
+
+
 class ReadinessResponse(CamelModel):
     status: str
     redis: ComponentStatus

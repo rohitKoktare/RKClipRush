@@ -66,6 +66,7 @@ class Repository(Protocol):
     def update_clip(self, clip_id: str, fields: dict[str, Any]) -> None: ...
     def get_caption_template_style(self, template_id: str) -> dict[str, Any] | None: ...
     def get_audio_track(self, track_id: str) -> dict[str, Any] | None: ...
+    def count_jobs_since(self, organization_id: str, job_type: str, since_iso: str) -> int: ...
     def list_captions(self, clip_id: str) -> list[dict[str, Any]]: ...
     def replace_captions(self, clip_id: str, rows: list[dict[str, Any]]) -> None: ...
 
@@ -304,7 +305,7 @@ class SupabaseRepository:
         return self._select_one(
             "clips",
             {
-                "select": "id,organization_id,project_id,source_video_id,start_seconds,end_seconds,"
+                "select": "id,organization_id,project_id,source_video_id,title,start_seconds,end_seconds,"
                 "target_duration,caption_template_id,caption_style,crop,audio,status",
                 "id": f"eq.{clip_id}",
             },
@@ -322,6 +323,20 @@ class SupabaseRepository:
             },
         )
 
+    def count_jobs_since(self, organization_id: str, job_type: str, since_iso: str) -> int:
+        rows = self._request(
+            "GET",
+            "processing_jobs",
+            params={
+                "select": "id",
+                "organization_id": f"eq.{organization_id}",
+                "type": f"eq.{job_type}",
+                "created_at": f"gte.{since_iso}",
+                "limit": "10001",
+            },
+        )
+        return len(rows or [])
+
     def get_caption_template_style(self, template_id: str) -> dict[str, Any] | None:
         row = self._select_one("caption_templates", {"select": "style", "id": f"eq.{template_id}"})
         return cast(dict[str, Any], row["style"]) if row else None
@@ -331,7 +346,7 @@ class SupabaseRepository:
             "GET",
             "captions",
             params={
-                "select": "segment_index,start_seconds,end_seconds,text,words,voiceover",
+                "select": "segment_index,start_seconds,end_seconds,text,words,voiceover,source",
                 "clip_id": f"eq.{clip_id}",
                 "order": "segment_index.asc",
                 "limit": "1000",

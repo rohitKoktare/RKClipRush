@@ -1,5 +1,7 @@
 # API
 
+## Worker API: `GET /capabilities` (Bearer) reports optional features: `{"scriptWriter": {"available", "provider", "model", "paid"}}`.
+
 ## Web app (apps/web)
 
 ### Route handlers
@@ -135,6 +137,7 @@ Request (`connectYouTubeRequestSchema` / `ConnectYouTubeRequest`):
 | `public_discovery` | ✅ | `{"projectId"}` | Any public video. Reads metadata and the description (chapters), then up to `DISCOVERY_MAX_COMMENT_PAGES` pages of public comments (1 quota unit each, 100 comments per page). Extracts timestamps, clusters mentions within `DISCOVERY_WINDOW_SECONDS`, scores each moment and replaces this project's `comment_timestamps` candidates (idempotent). Comments disabled → succeeds with `available: false`. Result: counts of comments, mentions, chapters and candidates. |
 | `media_extract` | ✅ | `{"projectId","sourceVideoId"}` | ffprobe over a signed URL. Marks the source `ready` with duration, size, fps and codecs (or `failed` with the reason). Moves a project from `awaiting_source` to `ready_for_review`. |
 | `caption_generate` | ✅ | `{"projectId","clipId"}` | Extracts the clip's audio, runs faster-whisper with word timestamps, replaces the clip's `captions` (times relative to the clip start). No speech found is a success with zero segments. |
+| `script_generate` | ✅ | `{"projectId","clipId","tone","hint?"}` | Drafts a voiceover script with the configured provider (ADR 0014). Result: `lines` (`start`, `end`, `text`), `provider`, `model`, `usage`. Writes nothing; the editor inserts the draft on request. Fails with `not_configured` when no provider is set, `quota_exceeded` past `SCRIPT_DAILY_LIMIT`. |
 | `highlight_detect` | ✅ | `{"projectId","sourceVideoId"}` | Finds the 10 best moments in a ready source video from loudness and motion; replaces this project's `media_signals` candidates and their per-signal scores. Result: `candidates`, `audioPeaks`, `motionMeasured`. |
 | `clip_render` | ✅ | `{"projectId","clipId"}` | Renders a 1080×1920 H.264/AAC MP4 with burned-in captions to the `clip-renders` bucket plus a thumbnail, and marks the clip `rendered` (or `failed` with the reason). Mixes the audio from `clips.audio` (game audio, music, voiceover). The result includes `music`, `musicMissing` (the track was deleted, so it rendered without music), `voiceoverLines`, `voiceoverSpedUp` and `voiceoverTrimmed`. |
 | `ai_analysis`, `highlight_scoring`, `export_bundle` | — | | Planned. Rejected with 501. |

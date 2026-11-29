@@ -36,6 +36,7 @@ export const JOB_TYPES = [
   "export_bundle",
   "public_discovery",
   "highlight_detect",
+  "script_generate",
 ] as const;
 export type JobType = (typeof JOB_TYPES)[number];
 

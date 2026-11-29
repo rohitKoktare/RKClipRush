@@ -8,6 +8,7 @@ import { CLIP_DURATIONS, type CaptionSegment, type ClipDetail, type ClipDuration
 import { CAPTION_ANIMATIONS, CAPTION_POSITIONS, readAudioSettings, type AudioSettings, type CaptionStyle, type Crop } from "@cliprush/api-contracts";
 import { startProjectJob } from "@/app/(app)/projects/[projectId]/actions";
 import { AudioPanel } from "@/components/audio/audio-panel";
+import { ScriptWriter, type ScriptWriterCapability } from "@/components/captions/script-writer";
 import { ShortPreview } from "@/components/captions/short-preview";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -18,7 +19,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Slider } from "@/components/ui/slider";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
-import { newSegment, shiftSegments, withText, withTimes } from "@/lib/captions/segments";
+import { evenWords, newSegment, shiftSegments, withText, withTimes } from "@/lib/captions/segments";
 import { applyDurationPreset, clampTrim, editingWindow, type Range } from "@/lib/clip-editing";
 import type { AudioTrackWithUrl, CaptionTemplate } from "@/lib/data/clips";
 import { formatTimestamp } from "@/lib/format";
@@ -32,6 +33,8 @@ export interface ClipEditorProps {
   organizationId: string;
   /** The workspace's music library, with signed URLs for previewing. */
   audioTracks: AudioTrackWithUrl[];
+  /** Whether the worker has an AI script provider configured. */
+  scriptWriter: ScriptWriterCapability;
   templates: CaptionTemplate[];
   source: SourceVideo | null;
   /** Short-lived signed URL of the source video, for the preview. */
@@ -55,6 +58,7 @@ export function ClipEditor({
   projectId,
   organizationId,
   audioTracks,
+  scriptWriter,
   templates,
   source,
   sourceUrl,
@@ -185,6 +189,23 @@ export function ClipEditor({
 
   const latest = (type: ProcessingJob["type"]) => jobs.find((j) => j.type === type);
   const captionJob = latest("caption_generate");
+  const scriptJob = latest("script_generate");
+
+  /** Replaces the captions with an AI draft the creator accepted; the voice reads every line. */
+  const applyScript = (lines: { start: number; end: number; text: string }[]) => {
+    if (segments.some((s) => s.text.trim()) && !window.confirm("Replace the current captions with this script?")) return;
+    setSegments(
+      lines
+        .filter((l) => l.end > l.start && l.start < length)
+        .map((l) => {
+          const end = Math.min(l.end, length);
+          return { start: l.start, end, text: l.text, words: evenWords(l.text, l.start, end), voiced: true };
+        }),
+    );
+    setAudio((a) => ({ ...a, voiceover: { ...a.voiceover, enabled: true } }));
+    touch();
+    toast.success("Script added as captions, voiceover on. Edit any line, then Render.");
+  };
   const renderJob = latest("clip_render");
 
   return (
@@ -369,6 +390,14 @@ export function ClipEditor({
               {blockedReason ? <span className="text-xs text-muted-foreground">{blockedReason}</span> : null}
             </div>
             <JobProgress job={captionJob} label="Captions" />
+            <ScriptWriter
+              projectId={projectId}
+              clipId={clip.id}
+              capability={scriptWriter}
+              job={scriptJob}
+              disabledReason={!persistence ? "Not available in demo mode." : undefined}
+              onUse={applyScript}
+            />
             {segments.length === 0 ? (
               <p className="rounded-md bg-warning/10 px-3 py-2 text-sm text-warning">
                 No captions yet, so the preview shows sample text. Click Generate captions to review them first, or just

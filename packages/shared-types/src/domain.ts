@@ -57,6 +57,8 @@ export interface ProcessingJob {
   errorMessage: string | null;
   queuedAt: string;
   finishedAt: string | null;
+  /** The job's result payload, when it is read (for example a drafted script). */
+  result?: unknown;
 }
 
 export interface VideoSignal {

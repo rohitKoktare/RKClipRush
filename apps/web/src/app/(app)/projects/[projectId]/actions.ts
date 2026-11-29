@@ -48,7 +48,7 @@ async function loadProject(supabase: Supabase, projectId: string): Promise<Proje
 export async function startProjectJob(input: StartProjectJobRequest): Promise<StartJobResult> {
   const parsed = startProjectJobRequestSchema.safeParse(input);
   if (!parsed.success) return { ok: false, error: "Invalid request." };
-  const { projectId, type, requestId, targetId, autoCaptions } = parsed.data;
+  const { projectId, type, requestId, targetId, autoCaptions, script } = parsed.data;
 
   const auth = await authorise();
   if (!auth.ok) return auth;
@@ -91,6 +91,13 @@ export async function startProjectJob(input: StartProjectJobRequest): Promise<St
     .eq("project_id", projectId)
     .maybeSingle();
   if (!clip) return { ok: false, error: "Short not found." };
+  if (type === "script_generate") {
+    // Text only (titles, hint, transcript): it does not need the video.
+    return startJob(supabase, userId, p, type, requestId, { key: "clipId", id: targetId }, {
+      tone: script?.tone ?? "hype",
+      ...(script?.hint ? { hint: script.hint } : {}),
+    });
+  }
   const sourceId = (clip as { source_video_id: string | null }).source_video_id;
   const { data: source } = sourceId
     ? await supabase.from("source_videos").select("status").eq("id", sourceId).maybeSingle()
