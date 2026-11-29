@@ -34,6 +34,20 @@ export function shiftSegments(segments: CaptionSegment[], delta: number, duratio
   return out;
 }
 
+/** A new empty caption placed after the last one (or at the start), up to 3 s long, inside the clip. */
+export function newSegment(segments: CaptionSegment[], duration: number): CaptionSegment | null {
+  const start = round3(segments.reduce((latest, s) => Math.max(latest, s.end), 0));
+  if (start >= duration - 0.2) return null;
+  return { start, end: round3(Math.min(start + 3, duration)), text: "", words: [] };
+}
+
+/** Changes a caption's time range (clamped to the clip) and re-times its words evenly. */
+export function withTimes(segment: CaptionSegment, start: number, end: number, duration: number): CaptionSegment {
+  const s = round3(Math.min(Math.max(0, start), duration - 0.1));
+  const e = round3(Math.min(Math.max(end, s + 0.1), duration));
+  return { ...segment, start: s, end: e, words: evenWords(segment.text, s, e) };
+}
+
 /** Applies an edited text to a segment, re-timing its words evenly. */
 export function withText(segment: CaptionSegment, text: string): CaptionSegment {
   return { ...segment, text, words: evenWords(text, segment.start, segment.end) };

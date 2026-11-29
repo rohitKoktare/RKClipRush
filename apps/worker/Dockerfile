@@ -17,8 +17,8 @@ RUN apt-get update \
 # Unprivileged user. Temp work happens in /tmp/cliprush. Whisper models are cached in /models
 # (a volume), so the speech model is downloaded once rather than on every container start.
 RUN useradd --create-home --uid 10001 worker \
- && mkdir -p /models /tmp/cliprush \
- && chown worker:worker /models /tmp/cliprush
+ && mkdir -p /models /cache /tmp/cliprush \
+ && chown worker:worker /models /cache /tmp/cliprush
 WORKDIR /srv
 
 COPY pyproject.toml ./
@@ -28,6 +28,7 @@ RUN pip install ".[transcribe]"
 
 USER worker
 ENV WORKER_TEMP_DIR=/tmp/cliprush \
+    SOURCE_CACHE_DIR=/cache \
     HF_HOME=/models
 EXPOSE 8000
 

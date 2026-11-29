@@ -203,6 +203,9 @@ class LocalStorage:
     def upload(self, bucket: str, path: str, file: Path, content_type: str | None = None) -> None:
         self.uploads[f"{bucket}/{path}"] = file.read_bytes()
 
+    def download(self, bucket: str, path: str, dest: Path) -> None:
+        dest.write_bytes(self.source.read_bytes())
+
 
 class FakeTranscriber:
     def transcribe(self, wav: Path, language: str | None = None) -> list[Segment]:
@@ -403,3 +406,101 @@ def test_ready_source_moves_the_project_on_from_awaiting_source(source_mp4: Path
     repo2.projects[PROJECT] = {"id": PROJECT, "organization_id": ORG, "status": "completed"}
     media_extract(make_ctx(repo2, LocalStorage(source_mp4), tmp_path, {"sourceVideoId": SRC}))
     assert repo2.projects[PROJECT]["status"] == "completed"
+
+
+# -- source cache and automatic captions ------------------------------------------------
+class DownloadingStorage(LocalStorage):
+    """Like LocalStorage, but its signed URL is unusable: jobs must read the downloaded local copy."""
+
+    def __init__(self, source: Path) -> None:
+        super().__init__(source)
+        self.downloads = 0
+
+    def signed_url(self, bucket: str, path: str, expires_seconds: int = 3600) -> str:
+        return "http://127.0.0.1:9/never-used.mp4"
+
+    def download(self, bucket: str, path: str, dest: Path) -> None:
+        self.downloads += 1
+        dest.write_bytes(self.source.read_bytes())
+
+
+def with_cache(ctx: JobContext, cache_dir: Path) -> JobContext:
+    from app.media.cache import SourceCache
+
+    deps = Deps(
+        settings=ctx.deps.settings,
+        repo=ctx.deps.repo,
+        storage=ctx.deps.storage,
+        transcriber=ctx.deps.transcriber,
+        source_cache=SourceCache(cache_dir, 1024**3),
+    )
+    return JobContext(job=ctx.job, work_dir=ctx.work_dir, report=ctx.report, deps=deps)
+
+
+@needs_ffmpeg
+def test_jobs_read_the_local_cached_copy_and_download_only_once(source_mp4: Path, tmp_path: Path) -> None:
+    repo = make_repo()
+    repo.sources[SRC].update(
+        status="ready",
+        duration_seconds=6.0,
+        width=1280,
+        height=720,
+        fps=30.0,
+        size_bytes=source_mp4.stat().st_size,
+    )
+    storage = DownloadingStorage(source_mp4)
+    cache_dir = tmp_path / "cache"
+
+    for name in ("w1", "w2"):
+        (tmp_path / name).mkdir()
+    caption_generate(with_cache(make_ctx(repo, storage, tmp_path / "w1", {"clipId": CLIP}), cache_dir))
+    clip_render(with_cache(make_ctx(repo, storage, tmp_path / "w2", {"clipId": CLIP}), cache_dir))
+
+    assert repo.clips[CLIP]["status"] == "rendered"
+    assert storage.downloads == 1  # the render reused the copy fetched for the captions
+
+
+@needs_ffmpeg
+def test_render_listens_for_speech_when_asked_and_there_are_no_captions(
+    source_mp4: Path, tmp_path: Path
+) -> None:
+    repo = make_repo()
+    repo.sources[SRC].update(status="ready", duration_seconds=6.0, width=1280, height=720, fps=30.0)
+    ctx = make_ctx(repo, LocalStorage(source_mp4), tmp_path, {"clipId": CLIP, "autoCaptions": True})
+    result = clip_render(ctx)
+    assert result["captionsGenerated"] == 1 and result["captionSegments"] == 1
+    assert repo.captions[CLIP][0]["text"] == "hello brave new world"  # saved for the editor too
+
+
+@needs_ffmpeg
+def test_render_does_not_transcribe_unless_asked_or_when_captions_exist(
+    source_mp4: Path, tmp_path: Path
+) -> None:
+    repo = make_repo()
+    repo.sources[SRC].update(status="ready", duration_seconds=6.0, width=1280, height=720, fps=30.0)
+    for name in ("a", "b"):
+        (tmp_path / name).mkdir()
+    result = clip_render(make_ctx(repo, LocalStorage(source_mp4), tmp_path / "a", {"clipId": CLIP}))
+    assert result["captionsGenerated"] == 0 and CLIP not in repo.captions
+
+    repo.captions[CLIP] = [
+        {"segment_index": 0, "start_seconds": 0.0, "end_seconds": 1.0, "text": "mine", "words": []}
+    ]
+    ctx = make_ctx(repo, LocalStorage(source_mp4), tmp_path / "b", {"clipId": CLIP, "autoCaptions": True})
+    assert clip_render(ctx)["captionsGenerated"] == 0 and repo.captions[CLIP][0]["text"] == "mine"
+
+
+def test_storage_streams_downloads_to_disk(tmp_path: Path) -> None:
+    import httpx
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.method == "POST":  # signing request
+            return httpx.Response(200, json={"signedURL": "/object/sign/b/p.mp4?token=t"})
+        return httpx.Response(200, content=b"v" * 3_000_000)  # the download itself
+
+    storage = SupabaseStorage(
+        "http://x.local", "sb_secret_abc", httpx.Client(transport=httpx.MockTransport(handler))
+    )
+    dest = tmp_path / "p.mp4"
+    storage.download("b", "p.mp4", dest)
+    assert dest.stat().st_size == 3_000_000

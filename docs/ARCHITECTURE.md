@@ -97,7 +97,9 @@ worker  ─► clip_render: crop/fit to 1080x1920 + burn ASS captions + H.264/AA
 user    ─► signed download URL (short-lived, RLS-checked)
 ```
 
-**Source access.** The worker never downloads a whole upload. It asks Storage for a short-lived signed URL and lets FFmpeg read it over HTTP range requests, so a clip from a multi-hour recording fetches only the seconds it needs. FFmpeg is run with `-protocol_whitelist file,http,https,tcp,tls,crypto`.
+**Source access.** The worker fetches each source once into a local, size-limited cache (`SOURCE_CACHE_DIR`, `SOURCE_CACHE_MAX_GB`, least recently used evicted first) and every short made from it reads that copy. This replaced reading the file over HTTP: measured on a real 148 MB MP4, extracting 30 s of audio took about 75 s over HTTP (keep-alive did not help) against 1.3 s to fetch once and 0.1 s locally. A source larger than the whole cache is not copied and falls back to a signed URL (slow but works); downloads are verified against the recorded size and written atomically. Probing a new upload still uses the signed URL (it only needs the file index). FFmpeg runs with `-protocol_whitelist file,http,https,tcp,tls,crypto`.
+
+**Captions on render.** `clip_render` accepts `autoCaptions`: if the short has no captions it listens for speech first, so one click gives a captioned short. Footage with no speech (game sound and music only) correctly yields no captions; the editor says so and lets you add captions by hand (text, start and end), which render exactly like generated ones.
 
 **Captions** are generated as an ASS subtitle file (`app/captions/ass.py`) and burned in by FFmpeg's `subtitles` filter (libass). The style model is shared with the editor: sizes are pixels at 1080×1920, top and bottom anchors are 14% and 16% of the height, so the preview matches the render. Three animations: plain lines, word-by-word *pop* (only spoken words are shown, so the line stays centred), and *karaoke* sweep. All caption text is untrusted: override blocks, braces, backslashes and line breaks are stripped before it reaches the subtitle file.
 
@@ -183,7 +185,7 @@ Missing signals are excluded rather than counted as zero, so a video without rep
 | 11 | Clip-processing durations exceed serverless limits | — | Already avoided: the web app never processes video |
 | 13 | Whisper on CPU is slow, and the model downloads on first use | A short's captions take seconds to minutes, not instant | `base` model by default (about 3 s for 8 s of audio here); `WHISPER_MODEL` is configurable; the Docker image caches models in a volume |
 | 14 | Caption font differs between machines | Render differs from the preview | Docker image installs Inter; locally set `CAPTION_FONTS_DIR`. Without a matching font libass substitutes a similar one |
-| 15 | FFmpeg reading a remote file depends on the file layout | MP4 with the index at the end must be read first, slower seeks | Most recorders and `faststart` MP4s are fine; the probe job reports unreadable files clearly |
+| 15 | Reading video over HTTP is very slow for many MP4s | A short took minutes instead of seconds | Fixed: sources are cached locally (see Making a short). Cost: disk space up to `SOURCE_CACHE_MAX_GB`, plus a one-time fetch per source |
 
 ## Cost estimate (indicative; verify current pricing)
 

@@ -41,6 +41,25 @@ def _ready_source(ctx: JobContext, clip: dict[str, Any]) -> dict[str, Any]:
     return source
 
 
+def _source_input(ctx: JobContext, source: dict[str, Any]) -> str:
+    """Where FFmpeg should read the source: a local cached copy, or a signed URL if it is too big to cache."""
+    storage = ctx.deps.require_storage()
+    cache = ctx.deps.source_cache
+    bucket, path = source["storage_bucket"], source["storage_path"]
+    if cache is not None:
+        size = int(source["size_bytes"]) if source.get("size_bytes") else None
+        local = cache.ensure(
+            storage,
+            bucket,
+            path,
+            size,
+            on_fetch=lambda: ctx.progress(4, "Fetching the video (first time only)"),
+        )
+        if local is not None:
+            return str(local)
+    return storage.signed_url(bucket, path, SOURCE_URL_SECONDS)
+
+
 def _clip_window(clip: dict[str, Any], source: dict[str, Any]) -> tuple[float, float]:
     start, end = float(clip["start_seconds"]), float(clip["end_seconds"])
     duration = end - start
@@ -106,29 +125,27 @@ def media_extract(ctx: JobContext) -> dict[str, Any]:
 
 
 # -- caption_generate --------------------------------------------------------------
-def caption_generate(ctx: JobContext) -> dict[str, Any]:
-    repo = ctx.deps.require_repo()
-    storage = ctx.deps.require_storage()
+def _transcribe_clip(
+    ctx: JobContext,
+    clip: dict[str, Any],
+    source: dict[str, Any],
+    start: float,
+    duration: float,
+    low: int,
+    high: int,
+) -> list[dict[str, Any]]:
+    """Speech -> caption rows for one clip. Progress is reported between `low` and `high` percent."""
     ffmpeg, _ffprobe = ctx.deps.require_ffmpeg()
     transcriber = ctx.deps.require_transcriber()
-    clip_id = _payload_id(ctx, "clipId")
 
-    ctx.progress(5, "Loading clip")
-    clip = repo.get_clip(clip_id)
-    if clip is None:
-        raise PermanentJobError("Clip not found.", code="clip_not_found")
-    source = _ready_source(ctx, clip)
-    start, duration = _clip_window(clip, source)
-
-    ctx.progress(15, "Extracting audio")
-    url = storage.signed_url(source["storage_bucket"], source["storage_path"], SOURCE_URL_SECONDS)
+    ctx.progress(low, "Extracting audio")
+    url = _source_input(ctx, source)
     wav = ctx.work_dir / "audio.wav"
     media.extract_audio(ffmpeg, url, start, duration, wav)
 
-    ctx.progress(35, "Listening (first run downloads the speech model)")
+    ctx.progress(low + (high - low) // 4, "Listening (first run downloads the speech model)")
     segments = transcriber.transcribe(wav, ctx.deps.settings.whisper_language)
 
-    ctx.progress(90, "Saving captions")
     rows: list[dict[str, Any]] = []
     for index, seg in enumerate(segments):
         seg_start = min(max(seg.start, 0.0), duration)
@@ -144,7 +161,7 @@ def caption_generate(ctx: JobContext) -> dict[str, Any]:
         rows.append(
             {
                 "organization_id": clip["organization_id"],
-                "clip_id": clip_id,
+                "clip_id": clip["id"],
                 "segment_index": index,
                 "start_seconds": round(seg_start, 3),
                 "end_seconds": round(seg_end, 3),
@@ -153,6 +170,22 @@ def caption_generate(ctx: JobContext) -> dict[str, Any]:
                 "source": "transcription",
             }
         )
+    return rows
+
+
+def caption_generate(ctx: JobContext) -> dict[str, Any]:
+    repo = ctx.deps.require_repo()
+    clip_id = _payload_id(ctx, "clipId")
+
+    ctx.progress(5, "Loading clip")
+    clip = repo.get_clip(clip_id)
+    if clip is None:
+        raise PermanentJobError("Clip not found.", code="clip_not_found")
+    source = _ready_source(ctx, clip)
+    start, duration = _clip_window(clip, source)
+
+    rows = _transcribe_clip(ctx, clip, source, start, duration, 15, 90)
+    ctx.progress(92, "Saving captions")
     repo.replace_captions(clip_id, rows)
     return {"segments": len(rows), "words": sum(len(r["words"]) for r in rows), "speechFound": bool(rows)}
 
@@ -193,6 +226,13 @@ def clip_render(ctx: JobContext) -> dict[str, Any]:
     )
     style = merge_style(template_style, clip.get("caption_style"))
     segments = _segments_from_rows(repo.list_captions(clip_id))
+    captions_generated = 0
+    if not segments and ctx.job.payload.get("autoCaptions") is True:
+        # One-click shorts: listen for speech now instead of rendering without captions.
+        rows = _transcribe_clip(ctx, clip, source, start, duration, 5, 30)
+        repo.replace_captions(clip_id, rows)
+        segments = _segments_from_rows(rows)
+        captions_generated = len(rows)
     crop = clip.get("crop") or {}
     mode = crop.get("mode", "fill")
     if mode not in ("fill", "fit"):
@@ -216,7 +256,7 @@ def clip_render(ctx: JobContext) -> dict[str, Any]:
         )
 
         ctx.progress(8, "Preparing")
-        url = storage.signed_url(source["storage_bucket"], source["storage_path"], SOURCE_URL_SECONDS)
+        url = _source_input(ctx, source)
         out = ctx.work_dir / "short.mp4"
         media.render_short(
             ffmpeg,
@@ -259,6 +299,7 @@ def clip_render(ctx: JobContext) -> dict[str, Any]:
         "durationSeconds": round(duration, 2),
         "fps": fps,
         "captionSegments": len(segments),
+        "captionsGenerated": captions_generated,
         "mode": mode,
         "sizeBytes": out.stat().st_size,
     }

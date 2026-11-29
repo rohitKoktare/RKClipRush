@@ -251,7 +251,7 @@ class SupabaseRepository:
             "source_videos",
             {
                 "select": "id,organization_id,project_id,status,storage_bucket,storage_path,"
-                "duration_seconds,width,height,fps",
+                "size_bytes,duration_seconds,width,height,fps",
                 "id": f"eq.{source_video_id}",
             },
         )

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { CaptionSegment } from "@cliprush/shared-types";
-import { captionAt, evenWords, shiftSegments, withText } from "./segments";
+import { captionAt, evenWords, newSegment, shiftSegments, withText, withTimes } from "./segments";
 
 const seg: CaptionSegment = {
   start: 1,
@@ -89,5 +89,34 @@ describe("captionAt", () => {
   it("falls back to even timing when a segment has no words", () => {
     const plain: CaptionSegment[] = [{ start: 0, end: 2, text: "hello world", words: [] }];
     expect(captionAt(plain, 1.5, 4)).toEqual({ words: ["hello", "world"], current: 1 });
+  });
+});
+
+describe("newSegment", () => {
+  it("starts at the beginning when there are no captions", () => {
+    expect(newSegment([], 20)).toEqual({ start: 0, end: 3, text: "", words: [] });
+  });
+
+  it("goes after the last caption and stays inside the clip", () => {
+    const next = newSegment([{ start: 0, end: 18.5, text: "x", words: [] }], 20);
+    expect(next).toEqual({ start: 18.5, end: 20, text: "", words: [] });
+  });
+
+  it("returns null when there is no room left", () => {
+    expect(newSegment([{ start: 0, end: 19.9, text: "x", words: [] }], 20)).toBeNull();
+  });
+});
+
+describe("withTimes", () => {
+  it("clamps to the clip and re-spaces words", () => {
+    const moved = withTimes({ start: 0, end: 1, text: "a b", words: [] }, -5, 99, 10);
+    expect(moved.start).toBe(0);
+    expect(moved.end).toBe(10);
+    expect(moved.words.map((w) => w.end)).toEqual([5, 10]);
+  });
+
+  it("keeps a caption at least 0.1 s long", () => {
+    const tiny = withTimes({ start: 0, end: 1, text: "a", words: [] }, 4, 3, 10);
+    expect(tiny.end - tiny.start).toBeCloseTo(0.1, 5);
   });
 });

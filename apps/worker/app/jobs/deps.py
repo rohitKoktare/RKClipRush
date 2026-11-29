@@ -14,6 +14,7 @@ from datetime import UTC, date, datetime
 from app.captions.transcribe import FasterWhisperTranscriber, Transcriber
 from app.config import Settings
 from app.jobs.errors import PermanentJobError
+from app.media.cache import SourceCache
 from app.media.ffmpeg import detect_media_tools
 from app.security.token_cipher import TokenCipher
 from app.storage import Storage, SupabaseStorage
@@ -38,6 +39,7 @@ class Deps:
     analytics: YouTubeAnalyticsClient | None = None
     cipher: TokenCipher | None = None
     storage: Storage | None = None
+    source_cache: SourceCache | None = None
     transcriber: Transcriber | None = None
     today: Callable[[], date] = field(default=_utc_today)
 
@@ -119,5 +121,6 @@ def build_deps(settings: Settings) -> Deps:
         analytics=analytics,
         cipher=cipher,
         storage=storage,
+        source_cache=SourceCache(settings.source_cache_dir, int(settings.source_cache_max_gb * 1024**3)),
         transcriber=FasterWhisperTranscriber(settings.whisper_model),
     )

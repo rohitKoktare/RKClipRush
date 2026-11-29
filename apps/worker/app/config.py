@@ -48,6 +48,12 @@ class Settings(BaseSettings):
     whisper_model: str = Field(default="base", alias="WHISPER_MODEL")
     whisper_language: str | None = Field(default=None, alias="WHISPER_LANGUAGE")
 
+    # Local cache of source videos (fetched once, reused by every short). Evicts oldest when full.
+    source_cache_dir: Path = Field(
+        default=Path(tempfile.gettempdir()) / "cliprush-sources", alias="SOURCE_CACHE_DIR"
+    )
+    source_cache_max_gb: float = Field(default=30.0, gt=0, alias="SOURCE_CACHE_MAX_GB")
+
     # Public Video Discovery: comment pages to read (100 comments and 1 quota unit each)
     # and the window within which timestamps count as the same moment.
     discovery_max_comment_pages: int = Field(default=10, ge=1, le=50, alias="DISCOVERY_MAX_COMMENT_PAGES")

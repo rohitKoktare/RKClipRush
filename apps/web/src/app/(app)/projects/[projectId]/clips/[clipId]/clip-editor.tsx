@@ -2,7 +2,7 @@
 
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { AudioLinesIcon, CheckCircle2Icon, ClapperboardIcon, DownloadIcon, Loader2Icon, SaveIcon } from "lucide-react";
+import { AudioLinesIcon, CheckCircle2Icon, ClapperboardIcon, DownloadIcon, Loader2Icon, PlusIcon, SaveIcon, Trash2Icon } from "lucide-react";
 import { toast } from "sonner";
 import { CLIP_DURATIONS, type CaptionSegment, type ClipDetail, type ClipDuration, type ProcessingJob, type SourceVideo } from "@cliprush/shared-types";
 import { CAPTION_ANIMATIONS, CAPTION_POSITIONS, type CaptionStyle, type Crop } from "@cliprush/api-contracts";
@@ -17,7 +17,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Slider } from "@/components/ui/slider";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
-import { shiftSegments, withText } from "@/lib/captions/segments";
+import { newSegment, shiftSegments, withText, withTimes } from "@/lib/captions/segments";
 import { applyDurationPreset, clampTrim, editingWindow, type Range } from "@/lib/clip-editing";
 import type { CaptionTemplate } from "@/lib/data/clips";
 import { formatTimestamp } from "@/lib/format";
@@ -97,6 +97,16 @@ export function ClipEditor({
   };
 
   const length = range[1] - range[0];
+
+  const addCaption = () => {
+    const next = newSegment(segments, length);
+    if (!next) {
+      toast.info("There's no room left in this short for another caption.");
+      return;
+    }
+    setSegments((all) => [...all, next]);
+    touch();
+  };
   const rendering = jobs.some((j) => j.type === "clip_render" && (j.status === "queued" || j.status === "running"));
   const captioning = jobs.some((j) => j.type === "caption_generate" && (j.status === "queued" || j.status === "running"));
   const sourceReady = source?.status === "ready";
@@ -134,10 +144,19 @@ export function ClipEditor({
       if (type === "caption_generate" && segments.length > 0 && !window.confirm("Generating captions replaces the current ones. Continue?")) return;
       // The worker reads the saved clip, so save first.
       if (!(await save())) return;
-      const result = await startProjectJob({ projectId, type, requestId: crypto.randomUUID(), targetId: clip.id });
+      const result = await startProjectJob({
+        projectId,
+        type,
+        requestId: crypto.randomUUID(),
+        targetId: clip.id,
+        // A short with no captions listens for speech first, so one click gives a captioned short.
+        autoCaptions: type === "clip_render" && segments.length === 0 ? true : undefined,
+      });
       if (!result.ok) toast.error(result.error);
       else if (!result.dispatched) toast.warning("Queued. The worker is unreachable; it starts when it's back.");
-      else toast.success(type === "clip_render" ? "Rendering your short…" : "Listening to the audio…");
+      else if (type === "clip_render") {
+        toast.success(segments.length === 0 ? "Listening for speech, then rendering…" : "Rendering your short…");
+      } else toast.success("Listening to the audio…");
       router.refresh();
     });
 
@@ -316,16 +335,52 @@ export function ClipEditor({
             </div>
             <JobProgress job={captionJob} label="Captions" />
             {segments.length === 0 ? (
-              <p className="text-sm text-muted-foreground">
-                No captions yet. Generate them from the video&apos;s speech. The preview shows sample text until then.
+              <p className="rounded-md bg-warning/10 px-3 py-2 text-sm text-warning">
+                No captions yet, so the preview shows sample text. Click Generate captions to review them first, or just
+                Render: it listens for speech automatically. If nobody speaks in this moment (music or game sounds
+                only), no captions are found. Use Add caption to type your own.
               </p>
             ) : (
               <ul className="space-y-3">
                 {segments.map((seg, i) => (
-                  <li key={`${i}-${seg.start}`} className="space-y-1">
-                    <p className="text-xs tabular-nums text-muted-foreground">
-                      {formatTimestamp(seg.start)} – {formatTimestamp(seg.end)}
-                    </p>
+                  <li key={i} className="space-y-1">
+                    <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+                      <label className="flex items-center gap-1">
+                        from
+                        <Input
+                          type="number"
+                          step={0.1}
+                          min={0}
+                          value={seg.start}
+                          aria-label={`Caption ${i + 1} start (seconds)`}
+                          className="h-7 w-20 px-2 text-xs tabular-nums"
+                          onChange={(e) => { setSegments((all) => all.map((s, j) => (j === i ? withTimes(s, Number(e.target.value), s.end, length) : s))); touch(); }}
+                        />
+                      </label>
+                      <label className="flex items-center gap-1">
+                        to
+                        <Input
+                          type="number"
+                          step={0.1}
+                          min={0}
+                          value={seg.end}
+                          aria-label={`Caption ${i + 1} end (seconds)`}
+                          className="h-7 w-20 px-2 text-xs tabular-nums"
+                          onChange={(e) => { setSegments((all) => all.map((s, j) => (j === i ? withTimes(s, s.start, Number(e.target.value), length) : s))); touch(); }}
+                        />
+                      </label>
+                      <span>s into the short</span>
+                      <Button
+                        type="button"
+                        size="icon-xs"
+                        variant="ghost"
+                        className="ml-auto"
+                        aria-label={`Delete caption ${i + 1}`}
+                        onClick={() => { setSegments((all) => all.filter((_, j) => j !== i)); touch(); }}
+                      >
+                        <Trash2Icon />
+                      </Button>
+                    </div>
                     <Textarea
                       value={seg.text}
                       rows={2}
@@ -337,6 +392,9 @@ export function ClipEditor({
                 ))}
               </ul>
             )}
+            <Button type="button" variant="outline" size="sm" onClick={addCaption}>
+              <PlusIcon data-icon="inline-start" /> Add caption
+            </Button>
           </CardContent>
         </Card>
 
@@ -366,6 +424,11 @@ export function ClipEditor({
                   <CheckCircle2Icon className="size-4" aria-hidden /> Your short is ready
                   {dirty ? <span className="text-xs font-normal text-warning">· out of date, render again to apply your changes</span> : null}
                 </p>
+                {segments.length === 0 ? (
+                  <p className="text-xs text-warning">
+                    This short has no captions: no speech was found in this moment. Add your own text below, then render again.
+                  </p>
+                ) : null}
                 <video src={renderUrl} poster={posterUrl ?? undefined} controls playsInline preload="metadata" className="mx-auto aspect-[9/16] max-h-[28rem] rounded-lg bg-black" />
                 {downloadUrl ? (
                   <Button asChild>

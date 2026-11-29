@@ -45,7 +45,7 @@ async function loadProject(supabase: Supabase, projectId: string): Promise<Proje
 export async function startProjectJob(input: StartProjectJobRequest): Promise<StartJobResult> {
   const parsed = startProjectJobRequestSchema.safeParse(input);
   if (!parsed.success) return { ok: false, error: "Invalid request." };
-  const { projectId, type, requestId, targetId } = parsed.data;
+  const { projectId, type, requestId, targetId, autoCaptions } = parsed.data;
 
   const auth = await authorise();
   if (!auth.ok) return auth;
@@ -92,7 +92,15 @@ export async function startProjectJob(input: StartProjectJobRequest): Promise<St
   if ((source as { status: string } | null)?.status !== "ready") {
     return { ok: false, error: "The source video isn't ready yet. Wait for processing to finish." };
   }
-  return startJob(supabase, userId, p, type, requestId, { key: "clipId", id: targetId });
+  return startJob(
+    supabase,
+    userId,
+    p,
+    type,
+    requestId,
+    { key: "clipId", id: targetId },
+    type === "clip_render" && autoCaptions ? { autoCaptions: true } : {},
+  );
 }
 
 export type RegisterSourceResult = { ok: true; sourceVideoId: string } | { ok: false; error: string };

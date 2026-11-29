@@ -31,6 +31,8 @@ export async function startJob(
   requestId: string,
   /** The clip or source video the job works on; its id is added to the payload. */
   target?: { key: "clipId" | "sourceVideoId"; id: string },
+  /** Extra payload fields for the worker (for example autoCaptions). */
+  extraPayload: Record<string, unknown> = {},
 ): Promise<StartJobResult> {
   let activeQuery = supabase
     .from("processing_jobs")
@@ -42,7 +44,7 @@ export async function startJob(
   const { data: active } = await activeQuery.limit(1).maybeSingle();
   if (active) return { ok: true, jobId: (active as { id: string }).id, existing: true, dispatched: true };
 
-  const payload = { projectId: project.id, ...(target ? { [target.key]: target.id } : {}) };
+  const payload = { projectId: project.id, ...(target ? { [target.key]: target.id } : {}), ...extraPayload };
   const idempotencyKey = `${type}:${target?.id ?? project.id}:${requestId}`;
   const { data: inserted, error } = await supabase
     .from("processing_jobs")

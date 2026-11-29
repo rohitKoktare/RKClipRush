@@ -150,6 +150,8 @@ Then: project → Overview → upload a video (tick the rights box) → wait for
 | `CAPTION_FONTS_DIR` | unset | Folder of TTF/OTF fonts for burned-in captions |
 | `WHISPER_MODEL` | `base` | faster-whisper model size (`tiny`, `base`, `small`, `medium`) |
 | `WHISPER_LANGUAGE` | auto-detect | Force the spoken language, for example `en` or `hi` |
+| `SOURCE_CACHE_DIR` | `<system temp>/cliprush-sources` | Where uploaded sources are cached for fast clip jobs |
+| `SOURCE_CACHE_MAX_GB` | `30` | Cache size limit; least recently used files are evicted |
 | `WORKER_RECONCILE_INTERVAL_SECONDS` | `30` | Re-enqueue `processing_jobs` rows stuck in `queued` |
 | `YOUTUBE_API_KEY` | unset | YouTube Data API v3 key (metadata) |
 | `GOOGLE_OAUTH_CLIENT_ID` / `GOOGLE_OAUTH_CLIENT_SECRET` | unset | Channel connection, token refresh |
@@ -176,7 +178,7 @@ Generate a secret: `python -c "import secrets; print(secrets.token_urlsafe(48))"
 | Migrations + RLS on Postgres (no Docker) | `python -m venv .venv-db && .venv-db\Scripts\pip install -r supabase/tests/requirements.txt && .venv-db\Scripts\python supabase/tests/verify_migrations.py` |
 | Migrations on the real Supabase stack | `npx supabase db reset` |
 
-Current baseline: 129 TS tests, 236 Python tests (with FFmpeg installed; 7 skip without it), 16 migration checks, clean ESLint/tsc/ruff/mypy (strict).
+Current baseline: 134 TS tests, 247 Python tests (with FFmpeg installed; some skip without it), 16 migration checks, clean ESLint/tsc/ruff/mypy (strict).
 
 ## Conventions
 

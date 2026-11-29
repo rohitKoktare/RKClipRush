@@ -47,5 +47,7 @@ export const startProjectJobRequestSchema = z.object({
   requestId: z.uuid(),
   /** The source video (media_extract) or clip (caption_generate, clip_render) the job works on. */
   targetId: z.uuid().optional(),
+  /** clip_render only: listen for speech and add captions first if the short has none. */
+  autoCaptions: z.boolean().optional(),
 });
 export type StartProjectJobRequest = z.infer<typeof startProjectJobRequestSchema>;

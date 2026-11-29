@@ -21,6 +21,7 @@ from app.supabase_repo import supabase_headers
 class Storage(Protocol):
     def signed_url(self, bucket: str, path: str, expires_seconds: int = 3600) -> str: ...
     def upload(self, bucket: str, path: str, file: Path, content_type: str | None = None) -> None: ...
+    def download(self, bucket: str, path: str, dest: Path) -> None: ...
 
 
 def _check_path(path: str) -> str:
@@ -53,6 +54,23 @@ class SupabaseStorage:
                 f"Storage rejected the request ({res.status_code}).", code="storage_error"
             )
         return f"{self._base}{res.json()['signedURL']}"
+
+    def download(self, bucket: str, path: str, dest: Path) -> None:
+        """Streams an object to `dest` through a signed URL (never loads it into memory)."""
+        url = self.signed_url(bucket, path, 3600)
+        try:
+            with self._client.stream("GET", url) as res:
+                if res.status_code >= 500:
+                    raise RetryableJobError(f"Storage error {res.status_code}", code="storage_unavailable")
+                if res.status_code >= 400:
+                    raise PermanentJobError(
+                        f"Could not read the file ({res.status_code}).", code="source_missing"
+                    )
+                with dest.open("wb") as handle:
+                    for chunk in res.iter_bytes(1 << 20):
+                        handle.write(chunk)
+        except httpx.HTTPError as exc:
+            raise RetryableJobError(f"Storage unreachable: {exc}", code="storage_unavailable") from exc
 
     def upload(self, bucket: str, path: str, file: Path, content_type: str | None = None) -> None:
         headers = {

@@ -46,6 +46,7 @@ services:
     volumes:
       - worker-tmp:/tmp/cliprush
       - whisper-models:/models
+      - source-cache:/cache
     depends_on:
       redis:
         condition: service_healthy
@@ -57,3 +58,4 @@ volumes:
   redis-data:
   worker-tmp:
   whisper-models:
+  source-cache:
